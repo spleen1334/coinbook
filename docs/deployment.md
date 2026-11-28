@@ -59,8 +59,10 @@ The app uses a generated service worker with auto-update. If a deployed change a
 - hard refresh the page
 - close/reopen the installed PWA
 - unregister the service worker in browser devtools
-- clear site data/cache for the origin
+- if needed, delete only the Coin Book service worker cache under **Cache Storage**
 - verify the browser is loading the expected deployed URL and base path
+
+Do not use **Clear site data**. It also deletes IndexedDB and localStorage, where Coin Book keeps your ledger.
 
 ## Built-output checks
 
