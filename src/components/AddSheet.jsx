@@ -6,7 +6,6 @@ export function AddSheet({
   t,
   isEditing,
   isClosing,
-  currency,
   amount,
   onAmountChange,
   date,
@@ -38,7 +37,6 @@ export function AddSheet({
   onClose,
   onSubmit
 }) {
-  const currencyMark = { USD: '$', EUR: '€', RSD: 'RSD', RUB: '₽', CNY: '¥' }[currency] || currency;
   const trimmedNewCatName = (newCatName || '').trim();
   const newCatPreviewColor = trimmedNewCatName ? hashCatColor(trimmedNewCatName) : '#c9b98f';
   const newCatPreviewInitial = trimmedNewCatName ? trimmedNewCatName.charAt(0).toUpperCase() : '?';
@@ -217,9 +215,7 @@ export function AddSheet({
                 onKeyDown={(event) => focusNext(event, dateRef)}
                 className="cb-input cb-input-amount"
               />
-              <span className="cb-amount-currency" aria-label={currency} role="img" title={currency}>
-                {currencyMark}
-              </span>
+              <span className="cb-amount-currency">RSD</span>
             </div>
 
             <div className="cb-date-recurrence-row">
