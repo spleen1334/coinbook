@@ -20,3 +20,5 @@ Defaults:
 - Output: `samples/private/generated/coinbook-import.csv`
 
 The script converts negative RSD Monefy rows to Coinbook import columns `date,category,amount,note`, using positive RSD base amounts without currency conversion. It skips `Štednja`/`Stednja` account rows, skips positive/zero and non-RSD rows, and creates the output directory when writing.
+
+Choose a new output filename. The converter refuses to overwrite an existing file, including the source export.
