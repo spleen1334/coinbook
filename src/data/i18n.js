@@ -197,6 +197,7 @@ export const UI_TEXT = {
     importFailed: 'Import failed',
     importReadFailed: 'Could not read the import file',
     importInvalidCsv: 'CSV must include date, category, amount, and note columns',
+    importInvalidCsvQuotes: 'Row {row}: check CSV quotes. Wrap the whole field and double any quotes inside it.',
     importInvalidJson: 'The file is not valid JSON',
     importMissingExpenses: 'The JSON file must contain an expenses array',
     importInvalidRecord: 'Row {row}: invalid expense record',
@@ -291,6 +292,8 @@ export const UI_TEXT = {
     importFailed: 'Увоз није успео',
     importReadFailed: 'Није могуће прочитати датотеку за увоз',
     importInvalidCsv: 'CSV мора да садржи колоне date, category, amount и note',
+    importInvalidCsvQuotes:
+      'Ред {row}: проверите наводнике у CSV-у. Ставите цело поље под наводнике и удвојте наводнике унутар њега.',
     importInvalidJson: 'Датотека није исправан JSON',
     importMissingExpenses: 'JSON датотека мора да садржи низ expenses',
     importInvalidRecord: 'Ред {row}: неисправан запис о трошку',
@@ -387,6 +390,8 @@ export const UI_TEXT = {
     importFailed: 'Не удалось выполнить импорт',
     importReadFailed: 'Не удалось прочитать файл для импорта',
     importInvalidCsv: 'В CSV должны быть столбцы date, category, amount и note',
+    importInvalidCsvQuotes:
+      'Строка {row}: проверьте кавычки в CSV. Возьмите всё поле в кавычки, а кавычки внутри него удвойте.',
     importInvalidJson: 'Файл не является корректным JSON',
     importMissingExpenses: 'В файле JSON должен быть массив expenses',
     importInvalidRecord: 'Строка {row}: некорректная запись о расходе',

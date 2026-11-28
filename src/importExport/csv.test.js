@@ -19,6 +19,12 @@ describe('buildCsvExport', () => {
     expect(csv).toContain("'=SUM(A1:A9)");
   });
 
+  it('round-trips memos with carriage returns, newlines, commas, and quotes', () => {
+    const note = 'First\rSecond\r\nThird\n"Fourth, quoted"';
+    const csv = buildCsvExport(categories, [{ date: '2026-07-01', categoryId: 'food', amount: 1, note }]);
+    expect(parseCsvImport(csv, categories).expenses.map((expense) => expense.note)).toEqual([note]);
+  });
+
   it('falls back to "Other" for an unknown categoryId', () => {
     const expenses = [{ date: '2026-07-01', categoryId: 'ghost', amount: 1, note: '' }];
     const csv = buildCsvExport(categories, expenses);
@@ -42,6 +48,11 @@ describe('parseCsvImport', () => {
 
   it('throws on an empty file', () => {
     expect(() => parseCsvImport('', categories)).toThrow('importInvalidCsv');
+  });
+
+  it('reports malformed CSV quotes as a localizable import error', () => {
+    const text = `${header}\r\n2026-07-01,Food,42.50,"unfinished\r\nnote`;
+    expect(() => parseCsvImport(text, categories)).toThrow('importInvalidCsvQuotes (row 2)');
   });
 
   it.each(['', 'nope', '1abc', '0x20', '-2', '+2', '0', '0.004', '1e2', '"1,25"', '1000000000001'])(

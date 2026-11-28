@@ -11,6 +11,8 @@ describe('csvEscape', () => {
     expect(csvEscape('a,b')).toBe('"a,b"');
     expect(csvEscape('a"b')).toBe('"a""b"');
     expect(csvEscape('a\nb')).toBe('"a\nb"');
+    expect(csvEscape('a\rb')).toBe('"a\rb"');
+    expect(csvEscape('\rb')).toBe('"\'\rb"');
   });
 
   it('neutralizes leading formula characters to prevent CSV injection', () => {
@@ -50,9 +52,17 @@ describe('parseCsv', () => {
   });
 
   it('handles CRLF line endings', () => {
-    expect(parseCsv('a,b\r\n1,2')).toEqual([
+    expect(parseCsv('\uFEFF"a",b\r\n1,"2\r\n3"')).toEqual([
       ['a', 'b'],
-      ['1', '2']
+      ['1', '2\r\n3']
     ]);
+  });
+
+  it.each([
+    ['"unfinished', 'unterminated quoted field'],
+    ['un"quoted', 'unexpected quote in a field'],
+    ['"closed"extra', 'unexpected text after a closing quote']
+  ])('rejects malformed field %j at its logical row', (field, reason) => {
+    expect(() => parseCsv(`a,b\r\n1,"two\r\nlines"\r\n2,${field}`)).toThrow(`Malformed CSV at row 3: ${reason}`);
   });
 });

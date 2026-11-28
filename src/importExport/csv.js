@@ -1,4 +1,4 @@
-import { csvEscape, parseCsv } from '../utils/csv.js';
+import { csvEscape, CsvSyntaxError, parseCsv } from '../utils/csv.js';
 import { mergeImportedCategories } from './categoryMerge.js';
 import { ImportError, normalizeNote, validateImportedExpense } from '../utils/validate.js';
 
@@ -15,7 +15,13 @@ export function buildCsvExport(categories, expenses) {
 }
 
 export function parseCsvImport(text, currentCategories) {
-  const rows = parseCsv(text);
+  let rows;
+  try {
+    rows = parseCsv(text);
+  } catch (err) {
+    if (!(err instanceof CsvSyntaxError)) throw err;
+    throw new ImportError('importInvalidCsvQuotes', err.row);
+  }
   if (!rows.length) throw new ImportError('importInvalidCsv');
   const header = rows[0].map((h) => h.trim().toLowerCase());
   const dIdx = header.indexOf('date'),
