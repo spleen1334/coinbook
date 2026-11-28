@@ -1,6 +1,6 @@
 import { csvEscape, parseCsv } from '../utils/csv.js';
 import { mergeImportedCategories } from './categoryMerge.js';
-import { normalizeAmount, normalizeDateString, normalizeNote } from '../utils/validate.js';
+import { ImportError, normalizeNote, validateImportedExpense } from '../utils/validate.js';
 
 export function buildCsvExport(categories, expenses) {
   const catById = new Map();
@@ -14,15 +14,15 @@ export function buildCsvExport(categories, expenses) {
   return rows.map((r) => r.map(csvEscape).join(',')).join('\n');
 }
 
-export function parseCsvImport(text, currentCategories, fallbackDate) {
+export function parseCsvImport(text, currentCategories) {
   const rows = parseCsv(text);
-  if (!rows.length) throw new Error('CSV import missing header');
+  if (!rows.length) throw new ImportError('importInvalidCsv');
   const header = rows[0].map((h) => h.trim().toLowerCase());
   const dIdx = header.indexOf('date'),
     cIdx = header.indexOf('category'),
     aIdx = header.indexOf('amount'),
     nIdx = header.indexOf('note');
-  if (dIdx < 0 || cIdx < 0 || aIdx < 0 || nIdx < 0) throw new Error('CSV import missing required headers');
+  if (dIdx < 0 || cIdx < 0 || aIdx < 0 || nIdx < 0) throw new ImportError('importInvalidCsv');
 
   const catNames = new Set(
     rows
@@ -35,12 +35,14 @@ export function parseCsvImport(text, currentCategories, fallbackDate) {
     Array.from(catNames).map((name) => ({ name }))
   );
   const importTick = Date.now();
-  const expenses = rows.slice(1).map((r, i) => ({
-    id: 'imp' + importTick + '_' + i,
-    amount: normalizeAmount(r[aIdx], 0),
-    date: normalizeDateString(r[dIdx], fallbackDate),
-    categoryId: catByName.get((r[cIdx] || '').trim().toLowerCase()) || 'other',
-    note: normalizeNote(r[nIdx])
-  }));
+  const expenses = rows.slice(1).map((r, i) => {
+    if (r.length !== header.length) throw new ImportError('importInvalidRecord', i + 2);
+    return {
+      id: 'imp' + importTick + '_' + i,
+      ...validateImportedExpense(r[aIdx], r[dIdx], i + 2),
+      categoryId: catByName.get(r[cIdx].trim().toLowerCase()) || 'other',
+      note: normalizeNote(r[nIdx])
+    };
+  });
   return { categories, expenses };
 }

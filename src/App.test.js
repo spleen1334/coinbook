@@ -357,6 +357,46 @@ describe('App entry submission', () => {
   });
 });
 
+describe('App import failures', () => {
+  it.each([
+    [
+      'onImportCsvFile',
+      'date,category,amount,note\n2026-07-01,Travel,10,\n2026-07-02,Travel,10junk,',
+      'importInvalidAmount',
+      '3'
+    ],
+    [
+      'onImportJsonFile',
+      '{"categories":[{"name":"Travel"}],"expenses":[{"amount":10,"date":"2026-07-01"},{"amount":10,"date":"2026-02-30"}]}',
+      'importInvalidDate',
+      '2'
+    ]
+  ])('does not partially apply an invalid file via %s', async (handler, text, key, row) => {
+    const existing = { id: 'e1', amount: 5, date: '2026-01-01', categoryId: 'food', note: '' };
+    const app = submissionApp({ expenses: [existing], language: 'ru' });
+    const { categories, expenses } = app.state;
+    app.readFileText = vi.fn().mockResolvedValue(text);
+    const target = { files: [{}], value: 'import' };
+    await app[handler]({ target });
+    expect(target.value).toBe('');
+    expect(app.state.categories).toBe(categories);
+    expect(app.state.expenses).toBe(expenses);
+    expect(app.requestExpenseTotalReplay).not.toHaveBeenCalled();
+    expect(app.showToast).toHaveBeenCalledWith(UI_TEXT.ru[key].replace('{row}', row), 'error');
+  });
+
+  it('distinguishes a file read failure from a bad file format', async () => {
+    const app = submissionApp({ language: 'sr' });
+    app.readFileText = vi.fn().mockRejectedValueOnce(new Error('read failed')).mockResolvedValueOnce('{}');
+    await app.onImportJsonFile({ target: { files: [{}] } });
+    await app.onImportJsonFile({ target: { files: [{}] } });
+    expect(app.showToast.mock.calls).toEqual([
+      [UI_TEXT.sr.importReadFailed, 'error'],
+      [UI_TEXT.sr.importMissingExpenses, 'error']
+    ]);
+  });
+});
+
 describe('App category labels after JSON import', () => {
   it.each([
     ['en', 'Food'],
@@ -379,8 +419,7 @@ describe('App category labels after JSON import', () => {
           date
         }))
       }),
-      app.state.categories,
-      date
+      app.state.categories
     );
     app.state = { ...app.state, ...imported, language, listGrouping: 'category', addCategoryId: '__proto__' };
 

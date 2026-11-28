@@ -9,7 +9,7 @@ import { SettingsScreen } from './components/SettingsScreen.jsx';
 import { AddSheet } from './components/AddSheet.jsx';
 import { isoOf } from './utils/date.js';
 import { generateRecurringDates, getDefaultRecurrenceEnd, isValidRecurrenceFrequency } from './utils/recurrence.js';
-import { isValidDateString, MAX_NOTE_LENGTH, normalizeAmount, normalizeNote } from './utils/validate.js';
+import { ImportError, isValidDateString, MAX_NOTE_LENGTH, normalizeAmount, normalizeNote } from './utils/validate.js';
 import { getRange as getRange$, getPeriodLabel as getPeriodLabel$ } from './utils/period.js';
 import {
   convertAndFormat as convertAndFormat$,
@@ -427,13 +427,20 @@ export default class App extends React.Component {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    let text;
     try {
-      const text = await this.readFileText(file);
-      const { categories, expenses: imported } = parser(text, this.state.categories, isoOf(today()));
+      text = await this.readFileText(file);
+    } catch {
+      this.showToast(this.getText().importReadFailed, 'error');
+      return;
+    }
+    try {
+      const { categories, expenses: imported } = parser(text, this.state.categories);
       this.requestExpenseTotalReplay();
       this.setState((s) => ({ categories, expenses: [...imported, ...s.expenses] }));
     } catch (err) {
-      this.showToast('Import failed', 'error');
+      const t = this.getText();
+      this.showToast(err instanceof ImportError ? t[err.key].replace('{row}', err.row) : t.importFailed, 'error');
     }
   }
 
