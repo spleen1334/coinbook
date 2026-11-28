@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
 import App from './App.jsx';
 import { parseJsonImport } from './importExport/json.js';
 import { buildViewData } from './selectors/getViewData.js';
@@ -50,17 +51,69 @@ function deferred() {
 }
 
 function persistenceApp() {
-  const app = submissionApp({ persistenceReady: true });
+  const session = persistence.createPersistenceSession();
+  const app = submissionApp({ persistenceSession: session });
+  app._persistence = session;
   app._mounted = true;
   app._lastTotal = app.computeFilteredTotal();
-  app._persistSnapshot = persistence.pickPersistedState(app.state);
   return app;
 }
 
 function changeExpenses(app) {
-  app.state = { ...app.state, expenses: [...app.state.expenses] };
-  app.componentDidUpdate();
+  const prev = app.state;
+  app.state = { ...prev, expenses: [...prev.expenses] };
+  app.componentDidUpdate({}, prev);
 }
+
+describe('App persistence hydration', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(['old', 'new'])('only commits the live hydration when %s resolves first', async (first) => {
+    const oldResult = deferred();
+    const newResult = deferred();
+    const load = vi
+      .spyOn(persistence, 'loadPersistedState')
+      .mockImplementationOnce(async (session) => {
+        const state = await oldResult.promise;
+        session.revision = 'old';
+        return state;
+      })
+      .mockImplementationOnce(async (session) => {
+        const state = await newResult.promise;
+        session.revision = 'new';
+        return state;
+      });
+    const save = vi.spyOn(persistence, 'savePersistedStateAsync').mockResolvedValue(true);
+    const app = submissionApp();
+    app._mounted = true;
+    const initial = app.state;
+    const oldHydration = app.hydratePersistedState();
+    app.componentWillUnmount();
+    app._mounted = true;
+    const newHydration = app.hydratePersistedState();
+    const [[oldSession], [newSession]] = load.mock.calls;
+    expect(oldSession).not.toBe(newSession);
+
+    if (first === 'old') {
+      oldResult.resolve({ language: 'sr' });
+      await oldHydration;
+      expect(app.state.persistenceSession).toBeNull();
+    }
+    newResult.resolve({ language: 'ru' });
+    await newHydration;
+    if (first === 'new') oldResult.resolve({ language: 'sr' });
+    await oldHydration;
+
+    expect(app.state.language).toBe('ru');
+    expect(app.state.persistenceSession).toBe(newSession);
+    app._lastTotal = app.computeFilteredTotal();
+    app.componentDidUpdate({}, initial);
+    expect(save).not.toHaveBeenCalled();
+    changeExpenses(app);
+    expect(save).toHaveBeenCalledWith(app.state, newSession);
+    expect(newSession.revision).toBe('new');
+  });
+});
 
 describe('App persistence failure feedback', () => {
   it.each(['en', 'sr', 'ru'])('warns in %s when saving fails', async (language) => {
@@ -83,6 +136,20 @@ describe('App persistence failure feedback', () => {
     save.mockRestore();
   });
 
+  it('shows a persistent export-and-reload warning and stops saving after a conflict', async () => {
+    const save = vi.spyOn(persistence, 'savePersistedStateAsync').mockResolvedValue(persistence.SAVE_CONFLICT);
+    const app = persistenceApp();
+    changeExpenses(app);
+    await Promise.resolve();
+    expect(app.state.persistenceConflict).toBe(true);
+    expect(app.showToast).not.toHaveBeenCalled();
+    app.state.showSplash = false;
+    expect(renderToStaticMarkup(app.render())).toContain(`<p role="alert">${UI_TEXT.en.saveConflictWarning}</p>`);
+    changeExpenses(app);
+    expect(save).toHaveBeenCalledOnce();
+    save.mockRestore();
+  });
+
   it('registers only one callback for a coalesced promise and does not retry on toast updates', async () => {
     const pending = deferred();
     const then = vi.fn((callback) => pending.promise.then(callback));
@@ -95,7 +162,7 @@ describe('App persistence failure feedback', () => {
     pending.resolve(false);
     await pending.promise;
     expect(app.showToast).toHaveBeenCalledOnce();
-    app.componentDidUpdate();
+    app.componentDidUpdate({}, app.state);
     expect(save).toHaveBeenCalledTimes(2);
     save.mockRestore();
   });

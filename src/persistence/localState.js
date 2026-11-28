@@ -10,12 +10,7 @@ export const DEFAULT_RATES = { RSD: 1, EUR: 1 / 117.36, USD: 1 / 102.73, RUB: 1 
 const LEGACY_DEFAULT_RATES = { EUR: 0.00852051, USD: 0.0097202 };
 
 function getLocalStorage() {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return null;
-    return window.localStorage;
-  } catch (err) {
-    return null;
-  }
+  return typeof window === 'undefined' ? null : window.localStorage;
 }
 
 const SORT_DIRS = ['asc', 'desc'];
@@ -149,25 +144,33 @@ export function normalizeRates(rates) {
   return normalized;
 }
 
-function loadLocalStorageState() {
+function readFallback(storage) {
+  const raw = storage?.getItem(STORAGE_KEY);
+  if (!raw) return undefined;
   try {
-    const storage = getLocalStorage();
-    if (!storage) return {};
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    return normalizePersistedState(JSON.parse(raw));
-  } catch (err) {
-    return {};
+    const saved = JSON.parse(raw);
+    if (saved?._revision || Object.keys(normalizePersistedState(saved)).length) return saved;
+  } catch {
+    // A malformed fallback isn't a snapshot.
   }
 }
 
-function removeLocalStorageState() {
-  const storage = getLocalStorage();
-  if (storage) storage.removeItem(STORAGE_KEY);
+function revision(snapshot) {
+  if (snapshot === undefined) return null;
+  // Only old clients write snapshots without a revision; detect changes to those too.
+  return snapshot?._revision ?? JSON.stringify(snapshot);
 }
 
-function hasPersistedFields(state) {
-  return Object.keys(state || {}).length > 0;
+function selectSnapshot(primary, fallback) {
+  if (!fallback) return primary;
+  if (fallback._revision) return fallback._primaryRevision === revision(primary) ? fallback : primary;
+  // Unversioned fallbacks could be failed IDB saves from an older release.
+  return primary?._revision ? primary : fallback;
+}
+
+function withStorageLock(callback) {
+  const locks = typeof window === 'undefined' ? null : window.navigator?.locks;
+  return locks ? locks.request(STORAGE_KEY, () => callback(true)) : callback(false);
 }
 
 function openDb() {
@@ -191,71 +194,105 @@ function openDb() {
   });
 }
 
-function idbRequest(db, mode, method, value) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (fn, result) => {
-      if (settled) return;
-      settled = true;
-      fn(result);
-    };
-    try {
-      const tx = db.transaction(STORE_NAME, mode);
+async function readOrWritePrimary(update) {
+  const db = await openDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, update ? 'readwrite' : 'readonly');
       const store = tx.objectStore(STORE_NAME);
-      const request = method === 'get' ? store.get(STORAGE_KEY) : store.put(value, STORAGE_KEY);
+      const request = store.get(STORAGE_KEY);
+      let result;
+      let error;
+      tx.oncomplete = () => resolve(result);
+      tx.onabort = () => reject(error || tx.error || new Error('IndexedDB transaction aborted'));
       request.onsuccess = () => {
-        if (method === 'get') finish(resolve, request.result);
+        try {
+          if (!update) {
+            result = request.result;
+            return;
+          }
+          result = update(request.result);
+          if (result && result !== SAVE_CONFLICT) store.put(result, STORAGE_KEY);
+        } catch (err) {
+          error = err;
+          tx.abort();
+        }
       };
-      request.onerror = () => finish(reject, request.error || new Error('IndexedDB request failed'));
-      tx.oncomplete = () => {
-        if (method !== 'get') finish(resolve, request.result);
-      };
-      tx.onabort = () => finish(reject, tx.error || new Error('IndexedDB transaction aborted'));
-      tx.onerror = () => finish(reject, tx.error || new Error('IndexedDB transaction failed'));
-    } catch (err) {
-      finish(reject, err);
-    }
-  });
-}
-
-async function loadIndexedDbState() {
-  const db = await openDb();
-  try {
-    const saved = await idbRequest(db, 'readonly', 'get');
-    return normalizePersistedState(saved);
+    });
   } finally {
     db.close();
   }
 }
 
-async function saveIndexedDbState(state) {
-  const db = await openDb();
+export const SAVE_CONFLICT = 'conflict';
+
+export function createPersistenceSession() {
+  return { revision: null, pendingSave: null, queuedSave: null };
+}
+
+export async function loadPersistedState(session) {
   try {
-    await idbRequest(db, 'readwrite', 'put', pickPersistedState(state));
-    removeLocalStorageState();
-  } finally {
-    db.close();
+    return await withStorageLock(async () => {
+      let fallback;
+      try {
+        fallback = readFallback(getLocalStorage());
+      } catch {
+        // localStorage may be unavailable even when IndexedDB can be read.
+      }
+      let saved = fallback;
+      try {
+        saved = selectSnapshot(await readOrWritePrimary(), fallback);
+      } catch {
+        // IndexedDB unavailable or read failed.
+      }
+      session.revision = revision(saved);
+      return normalizePersistedState(saved);
+    });
+  } catch {
+    return {};
   }
 }
 
-export async function loadPersistedState() {
-  // localStorage exists only for legacy data or a newer failed IDB save. Prefer
-  // it over potentially stale IDB data, and remove it only after migration commits.
-  const localState = loadLocalStorageState();
-  if (hasPersistedFields(localState)) {
-    try {
-      await saveIndexedDbState(localState);
-    } catch (err) {
-      /* Best-effort migration to IndexedDB; keep the localStorage data either way. */
-    }
-    return localState;
-  }
+async function saveSnapshot(state, session) {
   try {
-    return await loadIndexedDbState();
-  } catch (err) {
-    /* IndexedDB unavailable or read failed. */
+    return await withStorageLock(async (locked) => {
+      const storage = getLocalStorage();
+      const fallback = readFallback(storage);
+      let primaryRevision;
+      let verified = false;
+      const next = { ...state, _revision: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-') };
+      const compare = (primary) => {
+        primaryRevision = revision(primary);
+        if (revision(selectSnapshot(primary, fallback)) !== session.revision) return SAVE_CONFLICT;
+        verified = true;
+        return next;
+      };
+      try {
+        const result = await readOrWritePrimary(compare);
+        if (result === SAVE_CONFLICT) return SAVE_CONFLICT;
+        if (locked && fallback) {
+          try {
+            storage.removeItem(STORAGE_KEY);
+          } catch {
+            // The revision makes leftover fallback data non-authoritative.
+          }
+        }
+      } catch {
+        // Without a lock, localStorage has no atomic compare-and-write.
+        if (!locked || !storage) return false;
+        // If the API exists but the read failed, its current snapshot is unknown.
+        if (!verified) {
+          if (window.indexedDB || (fallback?._revision && fallback._primaryRevision !== null)) return false;
+          if (compare(undefined) === SAVE_CONFLICT) return SAVE_CONFLICT;
+        }
+        storage.setItem(STORAGE_KEY, JSON.stringify({ ...next, _primaryRevision: primaryRevision }));
+      }
+      session.revision = next._revision;
+      return true;
+    });
+  } catch {
+    return false;
   }
-  return {};
 }
 
 export function pickPersistedState(state) {
@@ -274,42 +311,31 @@ export function pickPersistedState(state) {
   };
 }
 
-let pendingSave = null;
-let queuedSave = null;
+export function savePersistedStateAsync(state, session) {
+  session.queuedSave = pickPersistedState(state);
+  if (session.pendingSave) return session.pendingSave;
 
-export function savePersistedStateAsync(state) {
-  queuedSave = pickPersistedState(state);
-  if (pendingSave) return pendingSave;
-
-  pendingSave = Promise.resolve()
+  session.pendingSave = Promise.resolve()
     .then(async () => {
       let saved = false;
-      while (queuedSave) {
-        const nextSave = queuedSave;
-        queuedSave = null;
-        try {
-          await saveIndexedDbState(nextSave);
-          saved = true;
-        } catch (err) {
-          try {
-            const storage = getLocalStorage();
-            if (!storage) throw new Error('localStorage unavailable');
-            storage.setItem(STORAGE_KEY, JSON.stringify(nextSave));
-            saved = true;
-          } catch (err) {
-            saved = false;
-          }
+      while (session.queuedSave) {
+        const nextSave = session.queuedSave;
+        session.queuedSave = null;
+        saved = await saveSnapshot(nextSave, session);
+        if (saved === SAVE_CONFLICT) {
+          session.queuedSave = null;
+          break;
         }
       }
       // All coalesced callers receive the durability outcome of the latest save.
       return saved;
     })
     .then((saved) => {
-      pendingSave = null;
+      session.pendingSave = null;
       // A save can arrive between the drain finishing and this settlement job.
       // Chain that drain so existing callers wait for its durability result too.
-      return queuedSave ? savePersistedStateAsync(queuedSave) : saved;
+      return session.queuedSave ? savePersistedStateAsync(session.queuedSave, session) : saved;
     });
 
-  return pendingSave;
+  return session.pendingSave;
 }

@@ -64,7 +64,7 @@ coinbook-pwa/
 
 ## Data and storage
 
-- Saves try IndexedDB first, falling back to `localStorage` under the same `coinbook_v1_state` key. On load, a valid fallback snapshot takes precedence over potentially stale IndexedDB data and is migrated back; fallback data is removed only after the IndexedDB write commits. If neither backend can save, an error toast advises exporting before closing.
+- Saves try IndexedDB first, with a `localStorage` fallback under the same `coinbook_v1_state` key when the browser can safely coordinate writes across tabs. On load, a fallback takes precedence when it descends from the current IndexedDB snapshot or both copies are from an older unversioned release. The next successful IndexedDB save migrates it back; fallback cleanup happens only after the write commits. If another tab has saved newer data, the app stops saving in this tab and asks you to export unsaved changes from Settings before reloading. Other save failures show an export reminder.
 - Stored state includes expenses, categories, language, currency, rates, number format, list grouping, sort directions, and selected period.
 - Add/edit submissions validate amounts, dates, recurrence settings, and the 300-character note limit before changing expenses. Amounts are rounded to two decimal places, matching reload normalization; invalid submissions keep the sheet open. Stored display settings are validated and partial number formats receive defaults.
 - Every persisted expense/category record is validated on load (`src/utils/validate.js` + `src/persistence/localState.js`): invalid dates, non-positive amounts, and unrecognized colors are dropped or self-healed rather than trusted as-is.

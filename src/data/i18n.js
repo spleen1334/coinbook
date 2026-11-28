@@ -208,6 +208,7 @@ export const UI_TEXT = {
     addedToast: 'added',
     savedToast: 'Entry saved',
     saveFailedToast: 'Changes are not saved. Export your data before closing the app.',
+    saveConflictWarning: 'Data changed in another tab. Export your unsaved changes from Settings, then reload.',
     invalidAmountToast: 'Enter an amount between 0.01 and 1,000,000,000,000',
     invalidDateToast: 'Enter a valid date',
     invalidRecurrenceToast: 'Choose a valid repeat frequency and end date',
@@ -291,6 +292,8 @@ export const UI_TEXT = {
     addedToast: 'додато',
     savedToast: 'Унос сачуван',
     saveFailedToast: 'Промене нису сачуване. Извезите податке пре затварања апликације.',
+    saveConflictWarning:
+      'Подаци су промењени у другој картици. Извезите несачуване промене из подешавања, па поново учитајте страницу.',
     invalidAmountToast: 'Унесите износ од 0,01 до 1.000.000.000.000',
     invalidDateToast: 'Унесите исправан датум',
     invalidRecurrenceToast: 'Изаберите исправно понављање и крајњи датум',
@@ -374,6 +377,8 @@ export const UI_TEXT = {
     addedToast: 'добавлено',
     savedToast: 'Запись сохранена',
     saveFailedToast: 'Изменения не сохранены. Экспортируйте данные перед закрытием приложения.',
+    saveConflictWarning:
+      'Данные изменились в другой вкладке. Экспортируйте несохранённые изменения из настроек, затем обновите страницу.',
     invalidAmountToast: 'Введите сумму от 0,01 до 1 000 000 000 000',
     invalidDateToast: 'Введите корректную дату',
     invalidRecurrenceToast: 'Выберите периодичность и корректную дату окончания',

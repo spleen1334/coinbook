@@ -21,9 +21,10 @@ import { fuzzyMatch } from './utils/search.js';
 import { hashCatColor } from './utils/coin.js';
 import {
   DEFAULT_RATES,
+  SAVE_CONFLICT,
+  createPersistenceSession,
   loadPersistedState,
-  savePersistedStateAsync,
-  pickPersistedState
+  savePersistedStateAsync
 } from './persistence/localState.js';
 import { createTotalAnimator } from './utils/totalAnimator.js';
 import { playChaChing } from './utils/chaChing.js';
@@ -59,6 +60,7 @@ export default class App extends React.Component {
     super(props);
     this._selectExpenseData = createExpenseDataSelector();
     this._selectViewData = createViewDataSelector();
+    this._persistence = null;
     this.state = {
       period: 'month',
       periodOffset: 0,
@@ -106,7 +108,8 @@ export default class App extends React.Component {
       swipeRowOffset: 0,
       sheetClosing: false,
       canInstallApp: false,
-      persistenceReady: false,
+      persistenceSession: null,
+      persistenceConflict: false,
       categories: buildSeedCategories(),
       expenses: buildSeedExpenses()
     };
@@ -140,6 +143,7 @@ export default class App extends React.Component {
 
   componentWillUnmount() {
     this._mounted = false;
+    this._persistence = null;
     this._pendingSave = null;
     if (this._splashFadeTimer) clearTimeout(this._splashFadeTimer);
     if (this._splashTimer) clearTimeout(this._splashTimer);
@@ -152,13 +156,14 @@ export default class App extends React.Component {
     if (this._appInstalledHandler) window.removeEventListener('appinstalled', this._appInstalledHandler);
   }
 
-  componentDidUpdate() {
+  componentDidUpdate(_prevProps, prev) {
     const s = this.state;
-    const prev = this._persistSnapshot;
     if (
-      s.persistenceReady &&
-      (!prev ||
-        prev.expenses !== s.expenses ||
+      this._persistence &&
+      s.persistenceSession === this._persistence &&
+      prev.persistenceSession === s.persistenceSession &&
+      !s.persistenceConflict &&
+      (prev.expenses !== s.expenses ||
         prev.categories !== s.categories ||
         prev.language !== s.language ||
         prev.currency !== s.currency ||
@@ -170,18 +175,17 @@ export default class App extends React.Component {
         prev.categorySortDir !== s.categorySortDir ||
         prev.ungroupedSortDir !== s.ungroupedSortDir)
     ) {
-      const pending = savePersistedStateAsync(s);
+      const pending = savePersistedStateAsync(s, this._persistence);
       if (pending !== this._pendingSave) {
         this._pendingSave = pending;
         pending.then((saved) => {
           if (!this._mounted || this._pendingSave !== pending) return;
           this._pendingSave = null;
-          if (!saved) this.showToast(this.getText().saveFailedToast, 'error');
+          if (saved === SAVE_CONFLICT) this.setState({ persistenceConflict: true });
+          else if (!saved) this.showToast(this.getText().saveFailedToast, 'error');
         });
       }
     }
-    this._persistSnapshot = pickPersistedState(s);
-
     const newTotal = this.computeFilteredTotal();
     const shouldReplayExpenseAnimation = this._replayExpenseAnimation;
     this._replayExpenseAnimation = false;
@@ -196,21 +200,18 @@ export default class App extends React.Component {
   // ---------- data helpers ----------
 
   async hydratePersistedState() {
-    const persistedState = await loadPersistedState();
-    if (!this._mounted) return;
-    const hydratedRates = persistedState.rates || this.state.rates;
-    const rateInputs = Object.fromEntries(
-      ['USD', 'EUR', 'RUB', 'CNY'].map((code) => [code, (1 / hydratedRates[code]).toFixed(2)])
-    );
-    const hydratedState = {
-      ...this.state,
-      ...persistedState,
-      rates: hydratedRates,
-      rateInputs,
-      persistenceReady: true
-    };
-    this._persistSnapshot = pickPersistedState(hydratedState);
-    this.setState({ ...persistedState, rates: hydratedRates, rateInputs, persistenceReady: true });
+    const session = createPersistenceSession();
+    this._persistence = session;
+    const persistedState = await loadPersistedState(session);
+    if (this._persistence !== session) return;
+    this.setState((state) => {
+      if (this._persistence !== session) return null;
+      const rates = persistedState.rates || state.rates;
+      const rateInputs = Object.fromEntries(
+        ['USD', 'EUR', 'RUB', 'CNY'].map((code) => [code, (1 / rates[code]).toFixed(2)])
+      );
+      return { ...persistedState, rates, rateInputs, persistenceSession: session };
+    });
   }
 
   isStandalone() {
@@ -673,7 +674,7 @@ export default class App extends React.Component {
   render() {
     const s = this.state;
 
-    if (!s.persistenceReady) {
+    if (!s.persistenceSession || this._persistence !== s.persistenceSession) {
       return (
         <div className="cb-outer">
           <div className="cb-phone">
@@ -722,6 +723,7 @@ export default class App extends React.Component {
           <div className="cb-app">
             {/* ===== FIXED HEADER ===== */}
             <AppHeader app={this} s={s} v={v} t={t} />
+            {s.persistenceConflict && <p role="alert">{t.saveConflictWarning}</p>}
 
             {/* ===== SCROLLABLE CONTENT ===== */}
             <div className={`cb-content ${isGraph ? 'cb-content-graph' : ''}`}>
