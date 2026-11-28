@@ -72,6 +72,7 @@ coinbook-pwa/
 - Category colors are derived deterministically from the category name (`hashCatColor` in `src/utils/coin.js`), not from array position — the same name always produces the same color, and previously auto-colored or corrupted colors self-heal on the next load.
 - JSON export intentionally includes only `{ categories, expenses }`.
 - CSV import/export columns are `date,category,amount,note`.
+- JSON and CSV imports are limited to 10 MiB per file. Recurring schedules are limited to 520 occurrences. Files and schedules above these limits are rejected in full.
 - Imports require valid `YYYY-MM-DD` expense dates. CSV amounts and JSON amount strings must use digits with an optional `.` followed by fractional digits (e.g. `12.50`); surrounding whitespace is ignored. Commas, signs, and exponents are not accepted in amount strings. JSON numbers may use exponent notation. Amounts must be positive, no greater than 1 trillion, and round to at least `0.01`. An invalid expense rejects the entire file.
 
 ## Testing

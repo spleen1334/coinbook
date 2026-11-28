@@ -427,6 +427,10 @@ export default class App extends React.Component {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      this.showToast(this.getText().importTooLarge, 'error');
+      return;
+    }
     let text;
     try {
       text = await this.readFileText(file);
@@ -579,6 +583,10 @@ export default class App extends React.Component {
         return;
       }
       dates = generateRecurringDates(date, addRecurrenceEnd, addRecurrenceFrequency);
+      if (dates === null) {
+        this.showToast(text.recurrenceTooLargeToast, 'error');
+        return;
+      }
       if (!dates.length) {
         this.showToast(text.invalidRecurrenceToast, 'error');
         return;

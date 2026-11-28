@@ -38,4 +38,16 @@ describe('generateRecurringDates', () => {
   it('rejects an end date before the start date', () => {
     expect(() => generateRecurringDates('2026-02-01', '2026-01-31', 'monthly')).toThrow('end date');
   });
+
+  it('accepts 520 occurrences through year 9999 and rejects 521', () => {
+    const dates = generateRecurringDates('9480-01-01', '9999-12-31', 'yearly');
+    expect(dates).toHaveLength(520);
+    expect(dates.at(-1)).toBe('9999-01-01');
+    expect(generateRecurringDates('9479-01-01', '9999-12-31', 'yearly')).toBeNull();
+  });
+
+  it('applies the cap to schedules starting before year 1000', () => {
+    expect(generateRecurringDates('0100-01-01', '0619-01-01', 'yearly')).toHaveLength(520);
+    expect(generateRecurringDates('0100-01-01', '0620-01-01', 'yearly')).toBeNull();
+  });
 });

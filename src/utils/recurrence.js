@@ -12,7 +12,7 @@ function daysInMonth(year, monthIndex) {
 }
 
 function dateAt(year, monthIndex, day) {
-  return isoOf(new Date(year, monthIndex, Math.min(day, daysInMonth(year, monthIndex))));
+  return new Date(year, monthIndex, Math.min(day, daysInMonth(year, monthIndex)));
 }
 
 export function getDefaultRecurrenceEnd(startDate) {
@@ -35,15 +35,18 @@ export function generateRecurringDates(startDate, endDate, frequency) {
   while (true) {
     let date;
     if (frequency === 'weekly') {
-      date = isoOf(new Date(startYear, startMonth - 1, startDay + step * 7));
+      date = new Date(startYear, startMonth - 1, startDay + step * 7);
     } else if (frequency === 'monthly') {
       const monthIndex = startMonth - 1 + step;
       date = dateAt(startYear + Math.floor(monthIndex / 12), monthIndex % 12, startDay);
     } else {
       date = dateAt(startYear + step, startMonth - 1, startDay);
     }
-    if (date > endDate) return dates;
-    dates.push(date);
+    if (date.getFullYear() > 9999) return dates;
+    const iso = isoOf(date).padStart(10, '0');
+    if (iso > endDate) return dates;
+    if (dates.length === 520) return null;
+    dates.push(iso);
     step += 1;
   }
 }

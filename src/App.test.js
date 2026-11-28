@@ -316,6 +316,26 @@ describe('App entry submission', () => {
     expectRoundtrip(app);
   });
 
+  it('rejects 521 occurrences without applying any, then saves a corrected 520-occurrence schedule', () => {
+    const app = submissionApp({
+      addRecurring: true,
+      addRecurrenceFrequency: 'yearly',
+      addRecurrenceEnd: '2546-02-28',
+      language: 'ru'
+    });
+    const expenses = app.state.expenses;
+    app.submitAdd();
+    expect(app.state.expenses).toBe(expenses);
+    expect(app.state.showAdd).toBe(true);
+    expect(app.requestExpenseTotalReplay).not.toHaveBeenCalled();
+    expect(app.showToast).toHaveBeenCalledWith(UI_TEXT.ru.recurrenceTooLargeToast, 'error');
+
+    app.setState({ addRecurrenceEnd: '2545-02-28' });
+    app.submitAdd();
+    expect(app.state.expenses).toHaveLength(520);
+    expect(app.state.showAdd).toBe(false);
+  });
+
   it.each([
     [{ addAmount: 'Infinity' }, 'invalidAmountToast'],
     [{ addAmount: '1000000000001' }, 'invalidAmountToast'],
@@ -358,6 +378,30 @@ describe('App entry submission', () => {
 });
 
 describe('App import failures', () => {
+  it.each([
+    ['onImportJsonFile', '{"expenses":[{"amount":10,"date":"2026-07-01"}]}'],
+    ['onImportCsvFile', 'date,category,amount,note\n2026-07-01,Travel,10,']
+  ])('rejects one byte over 10 MiB without reading and accepts exactly 10 MiB via %s', async (handler, text) => {
+    const app = submissionApp({ language: 'sr' });
+    const { categories, expenses } = app.state;
+    app.readFileText = vi.fn().mockResolvedValue(text);
+    const limit = 10 * 1024 * 1024;
+    const target = { files: [{ size: limit + 1 }], value: 'import' };
+
+    await app[handler]({ target });
+    expect(target.value).toBe('');
+    expect(app.readFileText).not.toHaveBeenCalled();
+    expect(app.state.categories).toBe(categories);
+    expect(app.state.expenses).toBe(expenses);
+    expect(app.requestExpenseTotalReplay).not.toHaveBeenCalled();
+    expect(app.showToast).toHaveBeenCalledWith(UI_TEXT.sr.importTooLarge, 'error');
+
+    const file = { size: limit };
+    await app[handler]({ target: { files: [file] } });
+    expect(app.readFileText).toHaveBeenCalledExactlyOnceWith(file);
+    expect(app.state.expenses).toHaveLength(1);
+  });
+
   it.each([
     [
       'onImportCsvFile',
