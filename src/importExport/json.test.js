@@ -20,56 +20,68 @@ describe('buildJsonExport', () => {
 describe('parseJsonImport', () => {
   it('parses valid expenses', () => {
     const text = JSON.stringify({ expenses: [{ amount: 42.5, date: '2026-07-01', category: 'Food', note: 'Coffee' }] });
-    const { expenses } = parseJsonImport(text, categories, '2026-01-01');
+    const { expenses } = parseJsonImport(text, categories);
     expect(expenses[0]).toMatchObject({ amount: 42.5, date: '2026-07-01', categoryId: 'food', note: 'Coffee' });
   });
 
   it('throws on malformed JSON', () => {
-    expect(() => parseJsonImport('{not json', categories, '2026-01-01')).toThrow();
+    expect(() => parseJsonImport('{not json', categories)).toThrow('importInvalidJson');
   });
 
   it('throws when expenses is missing or not an array', () => {
-    expect(() => parseJsonImport('{}', categories, '2026-01-01')).toThrow();
-    expect(() => parseJsonImport(JSON.stringify({ expenses: 'nope' }), categories, '2026-01-01')).toThrow();
+    expect(() => parseJsonImport('{}', categories)).toThrow('importMissingExpenses');
+    expect(() => parseJsonImport('{"expenses":"nope"}', categories)).toThrow('importMissingExpenses');
   });
 
-  it('rejects a non-numeric or negative amount to 0', () => {
+  it('rejects ambiguous source category IDs, including whitespace variants', () => {
     const text = JSON.stringify({
-      expenses: [
-        { amount: 'nope', date: '2026-07-01', categoryId: 'food' },
-        { amount: -5, date: '2026-07-01', categoryId: 'food' }
-      ]
+      categories: [
+        { id: 'travel', name: 'Travel' },
+        { id: 'travel ', name: 'Fuel' }
+      ],
+      expenses: [{ amount: 10, date: '2026-07-01', categoryId: 'travel' }]
     });
-    const { expenses } = parseJsonImport(text, categories, '2026-01-01');
-    expect(expenses.map((e) => e.amount)).toEqual([0, 0]);
+    expect(() => parseJsonImport(text, categories)).toThrow('importDuplicateCategoryId (row 2)');
   });
 
-  it('rejects an invalid or impossible date to the fallback date', () => {
+  it('still remaps a unique source category ID that collides with a local category', () => {
     const text = JSON.stringify({
-      expenses: [
-        { amount: 1, date: 'garbage', categoryId: 'food' },
-        { amount: 1, date: '2026-13-40', categoryId: 'food' }
-      ]
+      categories: [{ id: 'food', name: 'Travel' }],
+      expenses: [{ amount: 10, date: '2026-07-01', categoryId: 'food' }]
     });
-    const { expenses } = parseJsonImport(text, categories, '2026-01-01');
-    expect(expenses.every((e) => e.date === '2026-01-01')).toBe(true);
+    const { categories: merged, expenses } = parseJsonImport(text, categories);
+    expect(expenses[0].categoryId).toBe(merged.find((category) => category.name === 'Travel').id);
+    expect(expenses[0].categoryId).not.toBe('food');
+  });
+
+  it('accepts canonical decimal strings and legacy exponent numbers', () => {
+    const text = '{"expenses":[{"amount":" 12.345 ","date":"2024-02-29"},{"amount":1e2,"date":"2026-07-01"}]}';
+    expect(parseJsonImport(text, categories).expenses.map((e) => e.amount)).toEqual([12.35, 100]);
+  });
+
+  it.each([undefined, null, true, [4], {}, '1abc', '1,25', '1e2', -5, 0, 0.004, 1e13].map((amount) => [amount]))(
+    'rejects invalid amount %j',
+    (amount) => {
+      const text = JSON.stringify({ expenses: [{ amount, date: '2026-07-01' }] });
+      expect(() => parseJsonImport(text, categories)).toThrow('importInvalidAmount (row 1)');
+    }
+  );
+
+  it.each([undefined, 'garbage', '2026-02-29', 20260701])('rejects invalid date %j', (date) => {
+    const text = JSON.stringify({ expenses: [{ amount: 1, date }] });
+    expect(() => parseJsonImport(text, categories)).toThrow('importInvalidDate (row 1)');
   });
 
   it('resolves a categoryId of "__proto__" to the canonical "other" category without polluting Object', () => {
     const text = JSON.stringify({ expenses: [{ amount: 1, date: '2026-07-01', categoryId: '__proto__' }] });
-    const { expenses } = parseJsonImport(text, categories, '2026-01-01');
+    const { expenses } = parseJsonImport(text, categories);
     expect(expenses[0].categoryId).toBe('other');
     expect({}.polluted).toBeUndefined();
   });
 
-  it('does not throw on a null entry or non-object entries in the expenses array', () => {
-    const text = JSON.stringify({
-      expenses: [null, 42, 'garbage', { amount: 1, date: '2026-07-01', categoryId: 'food' }]
-    });
-    expect(() => parseJsonImport(text, categories, '2026-01-01')).not.toThrow();
-    const { expenses } = parseJsonImport(text, categories, '2026-01-01');
-    expect(expenses).toHaveLength(4);
-    expect(expenses[3].categoryId).toBe('food');
+  it.each([[null], [42], ['garbage'], [[]]])('rejects non-record expense %j', (entry) => {
+    const text = JSON.stringify({ expenses: [{ amount: 1, date: '2026-07-01' }, entry] });
+    expect(() => parseJsonImport(text, categories)).toThrow('importInvalidRecord (row 2)');
   });
 
   it('rejects a formula-like or unsafe imported category color', () => {
@@ -77,14 +89,14 @@ describe('parseJsonImport', () => {
       categories: [{ id: 'sketchy', name: 'Sketchy', color: 'javascript:alert(1)' }],
       expenses: []
     });
-    const { categories: merged } = parseJsonImport(text, categories, '2026-01-01');
+    const { categories: merged } = parseJsonImport(text, categories);
     expect(merged.find((c) => c.name === 'Sketchy').color).toBe(hashCatColor('Sketchy'));
   });
 
   it('preserves favorite through an export/import round trip', () => {
     const favCategories = [{ id: 'food', name: 'Food', color: '#8a5a3b', favorite: true }];
     const json = buildJsonExport(favCategories, []);
-    const { categories: merged } = parseJsonImport(json, [], '2026-01-01');
+    const { categories: merged } = parseJsonImport(json, []);
     expect(merged.find((c) => c.name === 'Food').favorite).toBe(true);
   });
 
@@ -105,7 +117,7 @@ describe('parseJsonImport', () => {
         }
       ]
     });
-    const { expenses } = parseJsonImport(text, categories, '2026-01-01');
+    const { expenses } = parseJsonImport(text, categories);
     expect(expenses[0].recurrence).toMatchObject({
       frequency: 'monthly',
       startDate: '2026-01-01',

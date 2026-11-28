@@ -11,14 +11,26 @@ export function isValidDateString(value) {
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
 }
 
-export function normalizeDateString(value, fallback) {
-  return isValidDateString(value) ? value : fallback;
-}
-
 export function normalizeAmount(value, fallback = 0) {
   const num = typeof value === 'number' ? value : parseFloat(value);
   if (!Number.isFinite(num) || num <= 0 || num > MAX_AMOUNT) return fallback;
   return Math.round(num * 100) / 100;
+}
+
+export class ImportError extends Error {
+  constructor(key, row) {
+    super(row === undefined ? key : `${key} (row ${row})`);
+    this.key = key;
+    this.row = row;
+  }
+}
+
+export function validateImportedExpense(amount, date, row) {
+  const value = typeof amount === 'string' && /^\d+(?:\.\d+)?$/.test(amount.trim()) ? Number(amount) : amount;
+  const rounded = typeof value === 'number' ? normalizeAmount(value) : 0;
+  if (!rounded) throw new ImportError('importInvalidAmount', row);
+  if (!isValidDateString(date)) throw new ImportError('importInvalidDate', row);
+  return { amount: rounded, date };
 }
 
 export function normalizeNote(value) {

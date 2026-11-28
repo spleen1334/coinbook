@@ -43,14 +43,3 @@ export const CATEGORY_DEFINITIONS = [
   { id: 'tea', name: 'Tea' },
   { id: 'other', name: 'Other' }
 ];
-
-export const CATEGORY_SWATCHES = [
-  '#8a5a3b',
-  '#3f6b52',
-  '#b5432e',
-  '#5c6e8a',
-  '#a67c3d',
-  '#6b4a6b',
-  '#2f4d3a',
-  '#7a6a4f'
-];

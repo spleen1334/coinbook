@@ -4,16 +4,18 @@
 // manifest/font tags in the built HTML, and every asset reference correctly
 // rewritten under the configured base path.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const DIST = join(ROOT, 'dist');
+const DIST = mkdtempSync(join(tmpdir(), 'coinbook-pwa-'));
+process.on('exit', () => rmSync(DIST, { recursive: true, force: true }));
 
 const targets = [
-  { label: 'root path (/)', basePath: '/', env: {} },
-  { label: 'GitHub Pages path (/coinbook/)', basePath: '/coinbook/', env: { VITE_BASE_PATH: '/coinbook/' } }
+  { label: 'root path (/)', basePath: '/' },
+  { label: 'GitHub Pages path (/coinbook/)', basePath: '/coinbook/' }
 ];
 
 let failures = 0;
@@ -40,12 +42,11 @@ function countOccurrences(haystack, pattern) {
   return (haystack.match(pattern) || []).length;
 }
 
-for (const { label, basePath, env } of targets) {
+for (const { label, basePath } of targets) {
   console.log(`\nBuilding for ${label}...`);
-  rmSync(DIST, { recursive: true, force: true });
-  execFileSync('npx', ['vite', 'build'], {
+  execFileSync('npx', ['vite', 'build', '--outDir', DIST, '--emptyOutDir'], {
     cwd: ROOT,
-    env: { ...process.env, ...env },
+    env: { ...process.env, VITE_BASE_PATH: basePath },
     stdio: 'inherit'
   });
 
@@ -99,8 +100,6 @@ for (const { label, basePath, env } of targets) {
     }
   }
 }
-
-rmSync(DIST, { recursive: true, force: true });
 
 console.log('');
 if (failures > 0) {

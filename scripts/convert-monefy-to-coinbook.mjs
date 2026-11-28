@@ -222,7 +222,7 @@ async function main() {
 
   if (!options.dryRun) {
     await mkdir(dirname(outputPath), { recursive: true });
-    await writeFile(outputPath, toCsv(rows), 'utf8');
+    await writeFile(outputPath, toCsv(rows), { encoding: 'utf8', flag: 'wx' });
     console.log(`Wrote: ${outputPath}`);
   }
 }

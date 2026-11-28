@@ -1,12 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  isValidDateString,
-  normalizeDateString,
-  normalizeAmount,
-  normalizeNote,
-  normalizeColor,
-  normalizeIdString
-} from './validate.js';
+import { isValidDateString, normalizeAmount, normalizeNote, normalizeColor, normalizeIdString } from './validate.js';
 
 describe('isValidDateString', () => {
   it('accepts a well-formed calendar date', () => {
@@ -29,17 +22,6 @@ describe('isValidDateString', () => {
   it('accepts a leap day only in a leap year', () => {
     expect(isValidDateString('2024-02-29')).toBe(true);
     expect(isValidDateString('2025-02-29')).toBe(false);
-  });
-});
-
-describe('normalizeDateString', () => {
-  it('passes through a valid date', () => {
-    expect(normalizeDateString('2026-07-14', '2000-01-01')).toBe('2026-07-14');
-  });
-
-  it('falls back on invalid input', () => {
-    expect(normalizeDateString('garbage', '2000-01-01')).toBe('2000-01-01');
-    expect(normalizeDateString(undefined, '2000-01-01')).toBe('2000-01-01');
   });
 });
 

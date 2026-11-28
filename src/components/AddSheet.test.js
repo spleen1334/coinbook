@@ -29,7 +29,7 @@ function find(node, predicate) {
   return undefined;
 }
 
-describe('AddSheet note suggestions', () => {
+describe('AddSheet', () => {
   let props;
   let listeners;
 
@@ -56,6 +56,11 @@ describe('AddSheet note suggestions', () => {
       onSelectNoteSuggestion: vi.fn(),
       onNoteChange: vi.fn()
     };
+  });
+
+  it.each([false, true])('labels the amount RSD when isEditing is %s', (isEditing) => {
+    props = { ...props, isEditing };
+    expect(find(render(), (node) => node.props?.className === 'cb-amount-currency').props.children).toBe('RSD');
   });
 
   it('dismisses on an outside pointer, including non-focusable content, and reopens when typing', () => {

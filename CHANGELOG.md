@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here.
 
+## [1.3.4] - 2026-11-28
+
+### Fixed
+
+- Prevent stale tabs from overwriting newer ledger data, and show Retry instead of opening an editable demo when saved data cannot be read.
+- Label expense amounts in RSD, the currency actually stored, even when the ledger displays another currency.
+- Reject invalid import amounts and dates, broken CSV quotes, and duplicate category IDs without changing the ledger. Preserve carriage returns in CSV memos.
+- Reject imports over 10 MiB and recurring schedules over 520 entries without applying a partial batch.
+- Refuse to overwrite files in the Monefy converter, keep PWA checks away from existing preview builds, and warn that clearing site data erases the ledger.
+
+### Changed
+
+- Remove unused amount formatting, settings values, and the old category palette.
+
 ## [1.3.3] - 2026-11-16
 
 ### Fixed

@@ -1,14 +1,23 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   normalizePersistedState,
   pickPersistedState,
-  loadPersistedState,
-  savePersistedStateAsync,
+  createPersistenceSession,
+  loadPersistedState as load,
+  savePersistedStateAsync as save,
+  SAVE_CONFLICT,
   STORAGE_KEY,
   DEFAULT_RATES
 } from './localState.js';
 import { hashCatColor } from '../utils/coin.js';
 import { formatNumber } from '../utils/money.js';
+
+let session;
+beforeEach(() => {
+  session = createPersistenceSession();
+});
+const loadPersistedState = () => load(session);
+const savePersistedStateAsync = (state) => save(state, session);
 
 describe('normalizePersistedState', () => {
   it.each([null, false, 42, {}, [], '__proto__', 'constructor', 'toString', 'invalid'])(
@@ -217,7 +226,7 @@ describe('normalizePersistedState', () => {
     expect(out.categories[0].color).toBe(hashCatColor('Food'));
   });
 
-  it('preserves an explicit hex category color (the only color format the swatch picker produces)', () => {
+  it('preserves a valid explicit hex category color', () => {
     const out = normalizePersistedState({
       categories: [{ id: 'food', name: 'Food', color: '#123456' }]
     });
@@ -225,10 +234,6 @@ describe('normalizePersistedState', () => {
   });
 
   it('self-heals the poisoned #8a7355 fallback left over from an earlier bug, even though it is valid hex', () => {
-    // A brief earlier version of the validator fell back to this exact hex value for every
-    // category, and that got persisted to storage as if it were real data. It's not one of
-    // CATEGORY_SWATCHES, so it can never be a genuine manual pick — must not be trusted just
-    // because it happens to be hex.
     const out = normalizePersistedState({
       categories: [
         { id: 'bills', name: 'Bills', color: '#8a7355' },
@@ -330,8 +335,9 @@ describe('pickPersistedState', () => {
 });
 
 // Transaction completion is controlled separately from request success, as in IDB.
-function fakeStorage({ initial, failWrites = false, manual = false } = {}) {
+function fakeStorage({ initial, failWrites = false, manual = false, locks = true } = {}) {
   let snapshot = initial;
+  const controls = { failWrites };
   const writes = [];
   const completions = [];
   const local = new Map();
@@ -343,6 +349,7 @@ function fakeStorage({ initial, failWrites = false, manual = false } = {}) {
   const db = {
     close: vi.fn(),
     transaction: vi.fn(() => {
+      let writing = false;
       const tx = {
         objectStore: () => ({
           get: () => {
@@ -350,19 +357,20 @@ function fakeStorage({ initial, failWrites = false, manual = false } = {}) {
             queueMicrotask(() => {
               request.result = snapshot;
               request.onsuccess();
+              if (!writing) tx.oncomplete();
             });
             return request;
           },
           put: (value) => {
+            writing = true;
             writes.push(value);
             const request = {};
             const complete = () => {
-              if (failWrites) {
+              if (controls.failWrites) {
                 tx.error = new Error('write failed');
                 tx.onabort();
               } else {
                 snapshot = value;
-                request.onsuccess();
                 tx.oncomplete();
               }
             };
@@ -385,18 +393,36 @@ function fakeStorage({ initial, failWrites = false, manual = false } = {}) {
       return request;
     })
   };
-  vi.stubGlobal('window', { localStorage, indexedDB });
-  return { local, localStorage, writes, completions, db, indexedDB };
+  let lock = Promise.resolve();
+  const navigator = locks
+    ? {
+        locks: {
+          request: (_name, callback) => {
+            const result = lock.then(callback);
+            lock = result.catch(() => {});
+            return result;
+          }
+        }
+      }
+    : {};
+  vi.stubGlobal('window', { localStorage, indexedDB, navigator });
+  return { local, localStorage, writes, completions, db, indexedDB, controls };
 }
 
 describe('durable persistence', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('writes the unchanged snapshot schema to localStorage after an IDB transaction abort', async () => {
+  it('writes a versioned fallback after an IDB transaction abort without exposing metadata on load', async () => {
     const storage = fakeStorage({ failWrites: true });
     const state = { language: 'sr', expenses: [], screen: 'settings' };
+    await loadPersistedState();
     await expect(savePersistedStateAsync(state)).resolves.toBe(true);
-    expect(JSON.parse(storage.local.get(STORAGE_KEY))).toEqual({ language: 'sr', expenses: [] });
+    expect(JSON.parse(storage.local.get(STORAGE_KEY))).toEqual({
+      language: 'sr',
+      expenses: [],
+      _revision: expect.any(String),
+      _primaryRevision: null
+    });
     expect(storage.db.close).toHaveBeenCalled();
     await expect(loadPersistedState()).resolves.toEqual({ language: 'sr', expenses: [] });
     expect(storage.local.has(STORAGE_KEY)).toBe(true);
@@ -404,6 +430,7 @@ describe('durable persistence', () => {
 
   it('reports failure when both backends reject writes', async () => {
     const storage = fakeStorage({ failWrites: true });
+    await loadPersistedState();
     storage.localStorage.setItem.mockImplementation(() => {
       throw new Error('quota exceeded');
     });
@@ -415,18 +442,19 @@ describe('durable persistence', () => {
     await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(false);
   });
 
-  it('overwrites stale fallback when cleanup after an IDB save fails', async () => {
+  it('ignores stale fallback when cleanup after an IDB save fails', async () => {
     const storage = fakeStorage({ initial: { language: 'en' } });
     storage.local.set(STORAGE_KEY, JSON.stringify({ language: 'en' }));
     storage.localStorage.removeItem.mockImplementation(() => {
       throw new Error('removal blocked');
     });
+    await loadPersistedState();
     await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(true);
-    expect(JSON.parse(storage.local.get(STORAGE_KEY))).toEqual({ language: 'sr' });
+    expect(JSON.parse(storage.local.get(STORAGE_KEY))).toEqual({ language: 'en' });
     await expect(loadPersistedState()).resolves.toEqual({ language: 'sr' });
   });
 
-  it('reports failure if stale fallback can neither be removed nor overwritten', async () => {
+  it('saves successfully even when stale fallback can neither be removed nor overwritten', async () => {
     const storage = fakeStorage();
     storage.local.set(STORAGE_KEY, JSON.stringify({ language: 'en' }));
     storage.localStorage.removeItem.mockImplementation(() => {
@@ -435,12 +463,14 @@ describe('durable persistence', () => {
     storage.localStorage.setItem.mockImplementation(() => {
       throw new Error('write blocked');
     });
-    await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(false);
+    await loadPersistedState();
+    await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(true);
     expect(JSON.parse(storage.local.get(STORAGE_KEY))).toEqual({ language: 'en' });
   });
 
   it('chains saves arriving between the drain and settlement and returns their outcome', async () => {
     const storage = fakeStorage({ manual: true, failWrites: true });
+    await loadPersistedState();
     let boundaryCaller;
     storage.localStorage.setItem.mockImplementationOnce((key, value) => {
       storage.local.set(key, value);
@@ -470,24 +500,28 @@ describe('durable persistence', () => {
   it('prefers newer fallback data over stale IDB and cleans up only after migration commits', async () => {
     const storage = fakeStorage({ initial: { language: 'en' }, manual: true });
     storage.local.set(STORAGE_KEY, JSON.stringify({ language: 'sr' }));
-    const loading = loadPersistedState();
+    await expect(loadPersistedState()).resolves.toEqual({ language: 'sr' });
+    expect(storage.writes).toHaveLength(0);
+    const saving = savePersistedStateAsync({ language: 'sr' });
     await vi.waitFor(() => expect(storage.completions).toHaveLength(1));
     expect(storage.local.has(STORAGE_KEY)).toBe(true);
     storage.completions.shift()();
-    await expect(loading).resolves.toEqual({ language: 'sr' });
+    await expect(saving).resolves.toBe(true);
     expect(storage.local.has(STORAGE_KEY)).toBe(false);
     await expect(loadPersistedState()).resolves.toEqual({ language: 'sr' });
   });
 
-  it.each(['not json', '{}'])('ignores invalid or empty fallback %s', async (raw) => {
+  it.each(['not json', '{}', ''])('fails closed on a corrupt fallback %j beside a valid primary', async (raw) => {
     const storage = fakeStorage({ initial: { language: 'en' } });
     storage.local.set(STORAGE_KEY, raw);
-    await expect(loadPersistedState()).resolves.toEqual({ language: 'en' });
+    await expect(loadPersistedState()).resolves.toBeNull();
+    await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(false);
     expect(storage.writes).toHaveLength(0);
   });
 
   it('serializes saves and coalesces queued snapshots to the latest one', async () => {
     const storage = fakeStorage({ manual: true });
+    await loadPersistedState();
     const first = savePersistedStateAsync({ language: 'en' });
     await vi.waitFor(() => expect(storage.completions).toHaveLength(1));
     const middle = savePersistedStateAsync({ language: 'sr' });
@@ -505,6 +539,7 @@ describe('durable persistence', () => {
 
   it('returns the latest outcome, not success from an older queued save', async () => {
     const storage = fakeStorage({ manual: true, failWrites: true });
+    await loadPersistedState();
     const saving = savePersistedStateAsync({ language: 'en' });
     await vi.waitFor(() => expect(storage.completions).toHaveLength(1));
     savePersistedStateAsync({ language: 'sr' });
@@ -515,7 +550,79 @@ describe('durable persistence', () => {
     });
     storage.completions.shift()();
     await expect(saving).resolves.toBe(false);
-    expect(JSON.parse(storage.local.get(STORAGE_KEY))).toEqual({ language: 'en' });
+    expect(JSON.parse(storage.local.get(STORAGE_KEY))).toMatchObject({ language: 'en' });
+  });
+
+  it('rejects a stale settings save without writing either backend, even without Web Locks', async () => {
+    const storage = fakeStorage({ initial: { language: 'en', expenses: [] }, locks: false });
+    const stale = createPersistenceSession();
+    const old = await load(stale);
+    await loadPersistedState();
+    const expense = { id: 'e1', amount: 5, date: '2026-07-01', categoryId: 'other', note: '' };
+    await expect(savePersistedStateAsync({ ...old, expenses: [expense] })).resolves.toBe(true);
+
+    await expect(save({ ...old, language: 'sr' }, stale)).resolves.toBe(SAVE_CONFLICT);
+    expect(storage.writes).toHaveLength(1);
+    expect(storage.localStorage.setItem).not.toHaveBeenCalled();
+    expect(storage.localStorage.removeItem).not.toHaveBeenCalled();
+    await expect(loadPersistedState()).resolves.toEqual({ language: 'en', expenses: [expense] });
+  });
+
+  it('serializes primary and fallback saves and rejects stale contexts on both transitions', async () => {
+    const storage = fakeStorage({ initial: { language: 'en' } });
+    const stale = createPersistenceSession();
+    await load(stale);
+    await loadPersistedState();
+    storage.controls.failWrites = true;
+    const first = savePersistedStateAsync({ language: 'sr' });
+    const second = save({ language: 'ru' }, stale);
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(SAVE_CONFLICT);
+    expect(storage.writes).toHaveLength(1);
+    expect(storage.localStorage.setItem).toHaveBeenCalledTimes(1);
+
+    await expect(load(stale)).resolves.toEqual({ language: 'sr' });
+    await expect(savePersistedStateAsync({ language: 'ru' })).resolves.toBe(true);
+    storage.controls.failWrites = false;
+    storage.localStorage.removeItem.mockImplementation(() => {
+      throw new Error('removal blocked');
+    });
+    await expect(savePersistedStateAsync({ language: 'en' })).resolves.toBe(true);
+    await expect(save({ language: 'sr', expenses: [] }, stale)).resolves.toBe(SAVE_CONFLICT);
+    expect(storage.writes).toHaveLength(3);
+    expect(storage.localStorage.setItem).toHaveBeenCalledTimes(2);
+    expect(storage.localStorage.removeItem).toHaveBeenCalledTimes(1);
+    await expect(loadPersistedState()).resolves.toEqual({ language: 'en' });
+  });
+
+  it('does not fall back after an abort without a Web Lock', async () => {
+    const storage = fakeStorage({ failWrites: true, locks: false });
+    await loadPersistedState();
+    await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(false);
+    expect(storage.localStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it('allows locked fallback-only saves when the IndexedDB API is absent', async () => {
+    const storage = fakeStorage();
+    delete window.indexedDB;
+    const stale = createPersistenceSession();
+    await load(stale);
+    await loadPersistedState();
+    await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(true);
+    await expect(save({ language: 'ru' }, stale)).resolves.toBe(SAVE_CONFLICT);
+    expect(storage.localStorage.setItem).toHaveBeenCalledOnce();
+    await expect(loadPersistedState()).resolves.toEqual({ language: 'sr' });
+  });
+
+  it('does not overwrite a fallback when an available primary cannot be read', async () => {
+    const storage = fakeStorage();
+    storage.indexedDB.open.mockImplementation(() => {
+      throw new Error('primary inaccessible');
+    });
+    storage.local.set(STORAGE_KEY, JSON.stringify({ language: 'en' }));
+    await expect(loadPersistedState()).resolves.toBeNull();
+    await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(false);
+    expect(storage.localStorage.setItem).not.toHaveBeenCalled();
   });
 });
 
@@ -524,8 +631,47 @@ describe('loadPersistedState fallback behavior', () => {
     vi.unstubAllGlobals();
   });
 
-  it('resolves to an empty object when no storage is available (no window global)', async () => {
+  it('reports failure when no storage is available (no window global)', async () => {
+    await expect(loadPersistedState()).resolves.toBeNull();
+  });
+
+  it('distinguishes confirmed empty storage', async () => {
+    fakeStorage();
     await expect(loadPersistedState()).resolves.toEqual({});
+  });
+
+  it('loads a primary snapshot when the fallback key is absent', async () => {
+    fakeStorage({ initial: { expenses: [] } });
+    await expect(loadPersistedState()).resolves.toEqual({ expenses: [] });
+  });
+
+  it('does not trust the primary if the fallback cannot be read', async () => {
+    const storage = fakeStorage({ initial: { expenses: [] } });
+    storage.localStorage.getItem.mockImplementation(() => {
+      throw new Error('fallback inaccessible');
+    });
+    await expect(loadPersistedState()).resolves.toBeNull();
+    expect(storage.indexedDB.open).toHaveBeenCalled();
+  });
+
+  it('does not trust a fallback anchored to a primary when the primary API is missing', async () => {
+    const storage = fakeStorage();
+    delete window.indexedDB;
+    storage.local.set(STORAGE_KEY, JSON.stringify({ language: 'en', _revision: 'fallback', _primaryRevision: 'idb' }));
+    await expect(loadPersistedState()).resolves.toBeNull();
+  });
+
+  it('requires a successful retry before saving after Web Lock failure', async () => {
+    const storage = fakeStorage();
+    const locks = window.navigator.locks;
+    const request = locks.request;
+    locks.request = vi.fn().mockRejectedValueOnce(new Error('lock denied')).mockImplementation(request);
+    await expect(loadPersistedState()).resolves.toBeNull();
+    await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(false);
+    expect(storage.writes).toHaveLength(0);
+    expect(storage.localStorage.setItem).not.toHaveBeenCalled();
+    await expect(loadPersistedState()).resolves.toEqual({});
+    await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(true);
   });
 
   it('falls back to localStorage data when IndexedDB is unavailable', async () => {

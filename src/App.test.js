@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
 import App from './App.jsx';
 import { parseJsonImport } from './importExport/json.js';
 import { buildViewData } from './selectors/getViewData.js';
@@ -50,17 +51,117 @@ function deferred() {
 }
 
 function persistenceApp() {
-  const app = submissionApp({ persistenceReady: true });
+  const session = persistence.createPersistenceSession();
+  const app = submissionApp({ persistenceSession: session });
+  app._persistence = session;
   app._mounted = true;
   app._lastTotal = app.computeFilteredTotal();
-  app._persistSnapshot = persistence.pickPersistedState(app.state);
   return app;
 }
 
 function changeExpenses(app) {
-  app.state = { ...app.state, expenses: [...app.state.expenses] };
-  app.componentDidUpdate();
+  const prev = app.state;
+  app.state = { ...prev, expenses: [...prev.expenses] };
+  app.componentDidUpdate({}, prev);
 }
+
+describe('App persistence hydration', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('hides the ledger and blocks saving until Retry loads the existing expenses', async () => {
+    const retry = deferred();
+    const load = vi
+      .spyOn(persistence, 'loadPersistedState')
+      .mockResolvedValueOnce(null)
+      .mockReturnValueOnce(retry.promise);
+    const save = vi.spyOn(persistence, 'savePersistedStateAsync').mockResolvedValue(true);
+    const app = submissionApp({ showAdd: false, showSplash: false });
+    const expenses = [{ id: 'existing', amount: 19, date: '2026-07-01', categoryId: 'other', note: 'Existing entry' }];
+    app._mounted = true;
+    await app.hydratePersistedState();
+    const failure = app.state;
+    const markup = renderToStaticMarkup(app.render());
+    expect(markup).toContain(UI_TEXT.en.loadFailedMessage);
+    expect(markup).toContain(`>${UI_TEXT.en.retryLoad}</button>`);
+    expect(markup).not.toContain('cb-ledger');
+    app._lastTotal = app.computeFilteredTotal();
+    changeExpenses(app);
+    expect(save).not.toHaveBeenCalled();
+
+    const loading = app.retryPersistedState();
+    app.retryPersistedState();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(app.state.persistenceSession).toBeNull();
+    retry.resolve({ expenses });
+    await loading;
+    expect(app.state.expenses).toEqual(expenses);
+    expect(app.state.failedPersistenceSession).toBeNull();
+    app._lastTotal = app.computeFilteredTotal();
+    app.componentDidUpdate({}, failure);
+    expect(save).not.toHaveBeenCalled();
+    changeExpenses(app);
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it('retains the existing demo state on a confirmed empty store', async () => {
+    vi.spyOn(persistence, 'loadPersistedState').mockResolvedValue({});
+    const app = new App({});
+    const demoExpenses = app.state.expenses;
+    app.setState = (update) => {
+      app.state = { ...app.state, ...update(app.state) };
+    };
+    await app.hydratePersistedState();
+    expect(app.state.expenses).toBe(demoExpenses);
+    expect(app.state.persistenceSession).toBe(app._persistence);
+    expect(app.state.failedPersistenceSession).toBeNull();
+  });
+
+  it.each(['old', 'new'])('only commits the live hydration when %s resolves first', async (first) => {
+    const oldResult = deferred();
+    const newResult = deferred();
+    const load = vi
+      .spyOn(persistence, 'loadPersistedState')
+      .mockImplementationOnce(async (session) => {
+        const state = await oldResult.promise;
+        session.revision = 'old';
+        return state;
+      })
+      .mockImplementationOnce(async (session) => {
+        const state = await newResult.promise;
+        session.revision = 'new';
+        return state;
+      });
+    const save = vi.spyOn(persistence, 'savePersistedStateAsync').mockResolvedValue(true);
+    const app = submissionApp();
+    app._mounted = true;
+    const initial = app.state;
+    const oldHydration = app.hydratePersistedState();
+    app.componentWillUnmount();
+    app._mounted = true;
+    const newHydration = app.hydratePersistedState();
+    const [[oldSession], [newSession]] = load.mock.calls;
+    expect(oldSession).not.toBe(newSession);
+
+    if (first === 'old') {
+      oldResult.resolve({ language: 'sr' });
+      await oldHydration;
+      expect(app.state.persistenceSession).toBeNull();
+    }
+    newResult.resolve({ language: 'ru' });
+    await newHydration;
+    if (first === 'new') oldResult.resolve({ language: 'sr' });
+    await oldHydration;
+
+    expect(app.state.language).toBe('ru');
+    expect(app.state.persistenceSession).toBe(newSession);
+    app._lastTotal = app.computeFilteredTotal();
+    app.componentDidUpdate({}, initial);
+    expect(save).not.toHaveBeenCalled();
+    changeExpenses(app);
+    expect(save).toHaveBeenCalledWith(app.state, newSession);
+    expect(newSession.revision).toBe('new');
+  });
+});
 
 describe('App persistence failure feedback', () => {
   it.each(['en', 'sr', 'ru'])('warns in %s when saving fails', async (language) => {
@@ -83,6 +184,20 @@ describe('App persistence failure feedback', () => {
     save.mockRestore();
   });
 
+  it('shows a persistent export-and-reload warning and stops saving after a conflict', async () => {
+    const save = vi.spyOn(persistence, 'savePersistedStateAsync').mockResolvedValue(persistence.SAVE_CONFLICT);
+    const app = persistenceApp();
+    changeExpenses(app);
+    await Promise.resolve();
+    expect(app.state.persistenceConflict).toBe(true);
+    expect(app.showToast).not.toHaveBeenCalled();
+    app.state.showSplash = false;
+    expect(renderToStaticMarkup(app.render())).toContain(`<p role="alert">${UI_TEXT.en.saveConflictWarning}</p>`);
+    changeExpenses(app);
+    expect(save).toHaveBeenCalledOnce();
+    save.mockRestore();
+  });
+
   it('registers only one callback for a coalesced promise and does not retry on toast updates', async () => {
     const pending = deferred();
     const then = vi.fn((callback) => pending.promise.then(callback));
@@ -95,7 +210,7 @@ describe('App persistence failure feedback', () => {
     pending.resolve(false);
     await pending.promise;
     expect(app.showToast).toHaveBeenCalledOnce();
-    app.componentDidUpdate();
+    app.componentDidUpdate({}, app.state);
     expect(save).toHaveBeenCalledTimes(2);
     save.mockRestore();
   });
@@ -201,6 +316,26 @@ describe('App entry submission', () => {
     expectRoundtrip(app);
   });
 
+  it('rejects 521 occurrences without applying any, then saves a corrected 520-occurrence schedule', () => {
+    const app = submissionApp({
+      addRecurring: true,
+      addRecurrenceFrequency: 'yearly',
+      addRecurrenceEnd: '2546-02-28',
+      language: 'ru'
+    });
+    const expenses = app.state.expenses;
+    app.submitAdd();
+    expect(app.state.expenses).toBe(expenses);
+    expect(app.state.showAdd).toBe(true);
+    expect(app.requestExpenseTotalReplay).not.toHaveBeenCalled();
+    expect(app.showToast).toHaveBeenCalledWith(UI_TEXT.ru.recurrenceTooLargeToast, 'error');
+
+    app.setState({ addRecurrenceEnd: '2545-02-28' });
+    app.submitAdd();
+    expect(app.state.expenses).toHaveLength(520);
+    expect(app.state.showAdd).toBe(false);
+  });
+
   it.each([
     [{ addAmount: 'Infinity' }, 'invalidAmountToast'],
     [{ addAmount: '1000000000001' }, 'invalidAmountToast'],
@@ -242,6 +377,70 @@ describe('App entry submission', () => {
   });
 });
 
+describe('App import failures', () => {
+  it.each([
+    ['onImportJsonFile', '{"expenses":[{"amount":10,"date":"2026-07-01"}]}'],
+    ['onImportCsvFile', 'date,category,amount,note\n2026-07-01,Travel,10,']
+  ])('rejects one byte over 10 MiB without reading and accepts exactly 10 MiB via %s', async (handler, text) => {
+    const app = submissionApp({ language: 'sr' });
+    const { categories, expenses } = app.state;
+    app.readFileText = vi.fn().mockResolvedValue(text);
+    const limit = 10 * 1024 * 1024;
+    const target = { files: [{ size: limit + 1 }], value: 'import' };
+
+    await app[handler]({ target });
+    expect(target.value).toBe('');
+    expect(app.readFileText).not.toHaveBeenCalled();
+    expect(app.state.categories).toBe(categories);
+    expect(app.state.expenses).toBe(expenses);
+    expect(app.requestExpenseTotalReplay).not.toHaveBeenCalled();
+    expect(app.showToast).toHaveBeenCalledWith(UI_TEXT.sr.importTooLarge, 'error');
+
+    const file = { size: limit };
+    await app[handler]({ target: { files: [file] } });
+    expect(app.readFileText).toHaveBeenCalledExactlyOnceWith(file);
+    expect(app.state.expenses).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'onImportCsvFile',
+      'date,category,amount,note\n2026-07-01,Travel,10,\n2026-07-02,Travel,10junk,',
+      'importInvalidAmount',
+      '3'
+    ],
+    [
+      'onImportJsonFile',
+      '{"categories":[{"name":"Travel"}],"expenses":[{"amount":10,"date":"2026-07-01"},{"amount":10,"date":"2026-02-30"}]}',
+      'importInvalidDate',
+      '2'
+    ]
+  ])('does not partially apply an invalid file via %s', async (handler, text, key, row) => {
+    const existing = { id: 'e1', amount: 5, date: '2026-01-01', categoryId: 'food', note: '' };
+    const app = submissionApp({ expenses: [existing], language: 'ru' });
+    const { categories, expenses } = app.state;
+    app.readFileText = vi.fn().mockResolvedValue(text);
+    const target = { files: [{}], value: 'import' };
+    await app[handler]({ target });
+    expect(target.value).toBe('');
+    expect(app.state.categories).toBe(categories);
+    expect(app.state.expenses).toBe(expenses);
+    expect(app.requestExpenseTotalReplay).not.toHaveBeenCalled();
+    expect(app.showToast).toHaveBeenCalledWith(UI_TEXT.ru[key].replace('{row}', row), 'error');
+  });
+
+  it('distinguishes a file read failure from a bad file format', async () => {
+    const app = submissionApp({ language: 'sr' });
+    app.readFileText = vi.fn().mockRejectedValueOnce(new Error('read failed')).mockResolvedValueOnce('{}');
+    await app.onImportJsonFile({ target: { files: [{}] } });
+    await app.onImportJsonFile({ target: { files: [{}] } });
+    expect(app.showToast.mock.calls).toEqual([
+      [UI_TEXT.sr.importReadFailed, 'error'],
+      [UI_TEXT.sr.importMissingExpenses, 'error']
+    ]);
+  });
+});
+
 describe('App category labels after JSON import', () => {
   it.each([
     ['en', 'Food'],
@@ -264,8 +463,7 @@ describe('App category labels after JSON import', () => {
           date
         }))
       }),
-      app.state.categories,
-      date
+      app.state.categories
     );
     app.state = { ...app.state, ...imported, language, listGrouping: 'category', addCategoryId: '__proto__' };
 

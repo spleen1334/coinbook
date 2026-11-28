@@ -1424,6 +1424,9 @@ a:hover {
 }
 .cb-toast-error {
   background: #b5432e;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  white-space: normal;
 }
 
 /* ---- search popup ---- */
