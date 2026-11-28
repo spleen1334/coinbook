@@ -50,7 +50,6 @@ function mkRow(app, r, catById, lang, cur, t) {
     recurrenceLabel: r.recurrence
       ? t[`repeats${r.recurrence.frequency[0].toUpperCase()}${r.recurrence.frequency.slice(1)}`]
       : '',
-    amountStr: app.convertAndFormat(r.amount, cur),
     amountParts: app.convertAndFormatParts(r.amount, cur),
     dateShort: formatShortDate(r.date, lang, MONTHS_BY_LANGUAGE, MONTHS),
     stampAnim: r.id === app.state.lastAddedId ? 'cbStampIn 0.35s ease-out' : 'none',
@@ -94,7 +93,6 @@ function buildGroupedList(app, filtered, catById, lang, cur, t) {
         return {
           key: catId,
           dateLabel: app.catLabel(cat),
-          totalStr: app.convertAndFormat(sum, cur),
           totalParts: app.convertAndFormatParts(sum, cur),
           showHeader: true,
           sortKey: sum,
@@ -155,7 +153,6 @@ function buildPieSegments(app, filtered, catById, cur, total) {
       name: label,
       initial: label.charAt(0).toUpperCase(),
       face: coinFace(isDimmed ? '#c9b98f' : c.cat.color),
-      amountStr: app.convertAndFormat(c.amt, cur),
       amountParts: app.convertAndFormatParts(c.amt, cur),
       pctStr: Math.round(pct) + '%',
       dasharray: segLen.toFixed(2) + ' ' + (CIRC - segLen).toFixed(2),
@@ -332,7 +329,6 @@ export function buildViewData(app, expenseData = app.getExpenseData()) {
     value: Object.prototype.hasOwnProperty.call(app.state.rateInputs || {}, code)
       ? app.state.rateInputs[code]
       : (1 / app.state.rates[code]).toFixed(2),
-    rsdPerUnit: 1 / app.state.rates[code],
     onChange: (e) => app.setRate(code, e),
     onBlur: () => app.finishRateEditing(code)
   }));

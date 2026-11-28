@@ -776,8 +776,6 @@ export default class App extends React.Component {
                   decimalsOptions={v.decimalsOptions}
                   decimalCharOptions={v.decimalCharOptions}
                   numberFormatPreview={v.numberFormatPreview}
-                  usdRate={v.rateOptions.find((r) => r.code === 'USD')?.value}
-                  eurRate={v.rateOptions.find((r) => r.code === 'EUR')?.value}
                   rateOptions={v.rateOptions}
                   onRateChange={this.setRate}
                   onRateBlur={this.finishRateEditing}

@@ -29,11 +29,7 @@ function normalizeSortDir(value, fallback) {
   return SORT_DIRS.includes(value) ? value : fallback;
 }
 
-// A brief earlier version of this validator fell back to this exact hex value for every
-// category whose color failed (then hex-only) validation, and that fallback got persisted
-// back to storage as if it were real data. It's not one of CATEGORY_SWATCHES, so it can
-// never be a genuine manual pick — treat it as corrupt so it self-heals like any other
-// invalid color, instead of being trusted forever just because it happens to be hex.
+// Older releases saved this fallback for invalid colors; it was not a selectable color.
 const POISONED_FALLBACK_COLOR = '#8a7355';
 
 function normalizeCategoryRecords(raw) {
@@ -46,11 +42,7 @@ function normalizeCategoryRecords(raw) {
     const name = typeof c.name === 'string' ? c.name.trim().slice(0, 100) : '';
     if (!id || !name || seenIds.has(id)) return;
     seenIds.add(id);
-    // Only a hex color (other than the poisoned fallback above) is treated as an
-    // intentional user pick, since the swatch picker only ever produces hex. Anything
-    // else — missing, invalid, hsl() from the old index-based or current name-hash
-    // auto-coloring, or the poisoned fallback — is (re)derived from the name, so
-    // previously auto-colored (or corrupted) categories self-heal on load.
+    // The old picker used hex; recompute auto-colors and corrupt colors from the name.
     const hex = isHexColor(c.color) ? c.color.trim() : null;
     result.push({
       id,

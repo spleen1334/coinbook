@@ -226,7 +226,7 @@ describe('normalizePersistedState', () => {
     expect(out.categories[0].color).toBe(hashCatColor('Food'));
   });
 
-  it('preserves an explicit hex category color (the only color format the swatch picker produces)', () => {
+  it('preserves a valid explicit hex category color', () => {
     const out = normalizePersistedState({
       categories: [{ id: 'food', name: 'Food', color: '#123456' }]
     });
@@ -234,10 +234,6 @@ describe('normalizePersistedState', () => {
   });
 
   it('self-heals the poisoned #8a7355 fallback left over from an earlier bug, even though it is valid hex', () => {
-    // A brief earlier version of the validator fell back to this exact hex value for every
-    // category, and that got persisted to storage as if it were real data. It's not one of
-    // CATEGORY_SWATCHES, so it can never be a genuine manual pick — must not be trusted just
-    // because it happens to be hex.
     const out = normalizePersistedState({
       categories: [
         { id: 'bills', name: 'Bills', color: '#8a7355' },
