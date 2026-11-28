@@ -146,13 +146,33 @@ export function normalizeRates(rates) {
 
 function readFallback(storage) {
   const raw = storage?.getItem(STORAGE_KEY);
-  if (!raw) return undefined;
-  try {
-    const saved = JSON.parse(raw);
-    if (saved?._revision || Object.keys(normalizePersistedState(saved)).length) return saved;
-  } catch {
-    // A malformed fallback isn't a snapshot.
+  if (raw == null) return undefined;
+  const saved = JSON.parse(raw);
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('Invalid fallback snapshot');
+  if (
+    saved._revision === undefined
+      ? saved._primaryRevision !== undefined
+      : typeof saved._revision !== 'string' ||
+        !saved._revision ||
+        (saved._primaryRevision !== null && typeof saved._primaryRevision !== 'string')
+  ) {
+    throw new Error('Invalid fallback revision');
   }
+  return saved;
+}
+
+function normalizeSnapshot(saved) {
+  if (saved === undefined) return {};
+  const state = normalizePersistedState(saved);
+  if (
+    !Object.keys(state).length ||
+    (saved.expenses !== undefined && !state.expenses) ||
+    (saved.categories !== undefined && !state.categories) ||
+    (saved._revision !== undefined && (typeof saved._revision !== 'string' || !saved._revision))
+  ) {
+    throw new Error('Invalid stored snapshot');
+  }
+  return state;
 }
 
 function revision(snapshot) {
@@ -227,29 +247,35 @@ async function readOrWritePrimary(update) {
 export const SAVE_CONFLICT = 'conflict';
 
 export function createPersistenceSession() {
-  return { revision: null, pendingSave: null, queuedSave: null };
+  return { loaded: false, revision: null, pendingSave: null, queuedSave: null };
 }
 
 export async function loadPersistedState(session) {
+  session.loaded = false;
   try {
-    return await withStorageLock(async () => {
-      let fallback;
-      try {
-        fallback = readFallback(getLocalStorage());
-      } catch {
-        // localStorage may be unavailable even when IndexedDB can be read.
-      }
-      let saved = fallback;
-      try {
-        saved = selectSnapshot(await readOrWritePrimary(), fallback);
-      } catch {
-        // IndexedDB unavailable or read failed.
-      }
-      session.revision = revision(saved);
-      return normalizePersistedState(saved);
+    const { state, baseline } = await withStorageLock(async () => {
+      const hasPrimary = typeof window !== 'undefined' && !!window.indexedDB;
+      const [primary, fallback] = await Promise.all([
+        hasPrimary ? readOrWritePrimary() : undefined,
+        Promise.resolve().then(() => {
+          const storage = getLocalStorage();
+          if (!hasPrimary && !storage) throw new Error('No storage available');
+          return readFallback(storage);
+        })
+      ]);
+      const saved = selectSnapshot(primary, fallback);
+      const state = normalizeSnapshot(saved);
+      // Verified lineage can rule out a stale alternate even if its payload is damaged.
+      if (fallback !== saved && fallback && !fallback._revision) normalizeSnapshot(fallback);
+      if (!hasPrimary && fallback && saved !== fallback) throw new Error('Fallback primary cannot be verified');
+      if (primary !== saved && !primary?._revision) normalizeSnapshot(primary);
+      return { state, baseline: revision(saved) };
     });
+    session.revision = baseline;
+    session.loaded = true;
+    return state;
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -258,6 +284,7 @@ async function saveSnapshot(state, session) {
     return await withStorageLock(async (locked) => {
       const storage = getLocalStorage();
       const fallback = readFallback(storage);
+      if (fallback && !fallback._revision) normalizeSnapshot(fallback);
       let primaryRevision;
       let verified = false;
       const next = { ...state, _revision: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-') };
@@ -312,6 +339,7 @@ export function pickPersistedState(state) {
 }
 
 export function savePersistedStateAsync(state, session) {
+  if (!session.loaded) return Promise.resolve(false);
   session.queuedSave = pickPersistedState(state);
   if (session.pendingSave) return session.pendingSave;
 

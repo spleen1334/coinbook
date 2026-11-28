@@ -419,6 +419,7 @@ describe('durable persistence', () => {
   it('writes a versioned fallback after an IDB transaction abort without exposing metadata on load', async () => {
     const storage = fakeStorage({ failWrites: true });
     const state = { language: 'sr', expenses: [], screen: 'settings' };
+    await loadPersistedState();
     await expect(savePersistedStateAsync(state)).resolves.toBe(true);
     expect(JSON.parse(storage.local.get(STORAGE_KEY))).toEqual({
       language: 'sr',
@@ -433,6 +434,7 @@ describe('durable persistence', () => {
 
   it('reports failure when both backends reject writes', async () => {
     const storage = fakeStorage({ failWrites: true });
+    await loadPersistedState();
     storage.localStorage.setItem.mockImplementation(() => {
       throw new Error('quota exceeded');
     });
@@ -472,6 +474,7 @@ describe('durable persistence', () => {
 
   it('chains saves arriving between the drain and settlement and returns their outcome', async () => {
     const storage = fakeStorage({ manual: true, failWrites: true });
+    await loadPersistedState();
     let boundaryCaller;
     storage.localStorage.setItem.mockImplementationOnce((key, value) => {
       storage.local.set(key, value);
@@ -512,15 +515,17 @@ describe('durable persistence', () => {
     await expect(loadPersistedState()).resolves.toEqual({ language: 'sr' });
   });
 
-  it.each(['not json', '{}'])('ignores invalid or empty fallback %s', async (raw) => {
+  it.each(['not json', '{}', ''])('fails closed on a corrupt fallback %j beside a valid primary', async (raw) => {
     const storage = fakeStorage({ initial: { language: 'en' } });
     storage.local.set(STORAGE_KEY, raw);
-    await expect(loadPersistedState()).resolves.toEqual({ language: 'en' });
+    await expect(loadPersistedState()).resolves.toBeNull();
+    await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(false);
     expect(storage.writes).toHaveLength(0);
   });
 
   it('serializes saves and coalesces queued snapshots to the latest one', async () => {
     const storage = fakeStorage({ manual: true });
+    await loadPersistedState();
     const first = savePersistedStateAsync({ language: 'en' });
     await vi.waitFor(() => expect(storage.completions).toHaveLength(1));
     const middle = savePersistedStateAsync({ language: 'sr' });
@@ -538,6 +543,7 @@ describe('durable persistence', () => {
 
   it('returns the latest outcome, not success from an older queued save', async () => {
     const storage = fakeStorage({ manual: true, failWrites: true });
+    await loadPersistedState();
     const saving = savePersistedStateAsync({ language: 'en' });
     await vi.waitFor(() => expect(storage.completions).toHaveLength(1));
     savePersistedStateAsync({ language: 'sr' });
@@ -595,6 +601,7 @@ describe('durable persistence', () => {
 
   it('does not fall back after an abort without a Web Lock', async () => {
     const storage = fakeStorage({ failWrites: true, locks: false });
+    await loadPersistedState();
     await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(false);
     expect(storage.localStorage.setItem).not.toHaveBeenCalled();
   });
@@ -617,7 +624,7 @@ describe('durable persistence', () => {
       throw new Error('primary inaccessible');
     });
     storage.local.set(STORAGE_KEY, JSON.stringify({ language: 'en' }));
-    await expect(loadPersistedState()).resolves.toEqual({ language: 'en' });
+    await expect(loadPersistedState()).resolves.toBeNull();
     await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(false);
     expect(storage.localStorage.setItem).not.toHaveBeenCalled();
   });
@@ -628,8 +635,47 @@ describe('loadPersistedState fallback behavior', () => {
     vi.unstubAllGlobals();
   });
 
-  it('resolves to an empty object when no storage is available (no window global)', async () => {
+  it('reports failure when no storage is available (no window global)', async () => {
+    await expect(loadPersistedState()).resolves.toBeNull();
+  });
+
+  it('distinguishes confirmed empty storage', async () => {
+    fakeStorage();
     await expect(loadPersistedState()).resolves.toEqual({});
+  });
+
+  it('loads a primary snapshot when the fallback key is absent', async () => {
+    fakeStorage({ initial: { expenses: [] } });
+    await expect(loadPersistedState()).resolves.toEqual({ expenses: [] });
+  });
+
+  it('does not trust the primary if the fallback cannot be read', async () => {
+    const storage = fakeStorage({ initial: { expenses: [] } });
+    storage.localStorage.getItem.mockImplementation(() => {
+      throw new Error('fallback inaccessible');
+    });
+    await expect(loadPersistedState()).resolves.toBeNull();
+    expect(storage.indexedDB.open).toHaveBeenCalled();
+  });
+
+  it('does not trust a fallback anchored to a primary when the primary API is missing', async () => {
+    const storage = fakeStorage();
+    delete window.indexedDB;
+    storage.local.set(STORAGE_KEY, JSON.stringify({ language: 'en', _revision: 'fallback', _primaryRevision: 'idb' }));
+    await expect(loadPersistedState()).resolves.toBeNull();
+  });
+
+  it('requires a successful retry before saving after Web Lock failure', async () => {
+    const storage = fakeStorage();
+    const locks = window.navigator.locks;
+    const request = locks.request;
+    locks.request = vi.fn().mockRejectedValueOnce(new Error('lock denied')).mockImplementation(request);
+    await expect(loadPersistedState()).resolves.toBeNull();
+    await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(false);
+    expect(storage.writes).toHaveLength(0);
+    expect(storage.localStorage.setItem).not.toHaveBeenCalled();
+    await expect(loadPersistedState()).resolves.toEqual({});
+    await expect(savePersistedStateAsync({ language: 'sr' })).resolves.toBe(true);
   });
 
   it('falls back to localStorage data when IndexedDB is unavailable', async () => {

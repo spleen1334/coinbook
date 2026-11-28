@@ -109,6 +109,7 @@ export default class App extends React.Component {
       sheetClosing: false,
       canInstallApp: false,
       persistenceSession: null,
+      failedPersistenceSession: null,
       persistenceConflict: false,
       categories: buildSeedCategories(),
       expenses: buildSeedExpenses()
@@ -206,13 +207,20 @@ export default class App extends React.Component {
     if (this._persistence !== session) return;
     this.setState((state) => {
       if (this._persistence !== session) return null;
+      if (persistedState === null) return { failedPersistenceSession: session };
       const rates = persistedState.rates || state.rates;
       const rateInputs = Object.fromEntries(
         ['USD', 'EUR', 'RUB', 'CNY'].map((code) => [code, (1 / rates[code]).toFixed(2)])
       );
-      return { ...persistedState, rates, rateInputs, persistenceSession: session };
+      return { ...persistedState, rates, rateInputs, persistenceSession: session, failedPersistenceSession: null };
     });
   }
+
+  retryPersistedState = () => {
+    if (this._persistence && this._persistence === this.state.failedPersistenceSession) {
+      return this.hydratePersistedState();
+    }
+  };
 
   isStandalone() {
     return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
@@ -675,10 +683,25 @@ export default class App extends React.Component {
     const s = this.state;
 
     if (!s.persistenceSession || this._persistence !== s.persistenceSession) {
+      const loadFailed = s.failedPersistenceSession && this._persistence === s.failedPersistenceSession;
+      const t = this.getText();
       return (
         <div className="cb-outer">
           <div className="cb-phone">
-            <Splash />
+            {loadFailed ? (
+              <div className="cb-app">
+                <div className="cb-content">
+                  <p className="cb-empty" role="alert">
+                    {t.loadFailedMessage}
+                  </p>
+                  <button className="cb-btn-outline" type="button" onClick={this.retryPersistedState}>
+                    {t.retryLoad}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <Splash />
+            )}
           </div>
         </div>
       );

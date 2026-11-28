@@ -208,6 +208,8 @@ export const UI_TEXT = {
     addedToast: 'added',
     savedToast: 'Entry saved',
     saveFailedToast: 'Changes are not saved. Export your data before closing the app.',
+    loadFailedMessage: 'Could not read your saved data. Nothing has been changed. Try again to open your ledger.',
+    retryLoad: 'Retry',
     saveConflictWarning: 'Data changed in another tab. Export your unsaved changes from Settings, then reload.',
     invalidAmountToast: 'Enter an amount between 0.01 and 1,000,000,000,000',
     invalidDateToast: 'Enter a valid date',
@@ -292,6 +294,9 @@ export const UI_TEXT = {
     addedToast: 'додато',
     savedToast: 'Унос сачуван',
     saveFailedToast: 'Промене нису сачуване. Извезите податке пре затварања апликације.',
+    loadFailedMessage:
+      'Није могуће учитати сачуване податке. Ништа није промењено. Покушајте поново да отворите књигу.',
+    retryLoad: 'Покушај поново',
     saveConflictWarning:
       'Подаци су промењени у другој картици. Извезите несачуване промене из подешавања, па поново учитајте страницу.',
     invalidAmountToast: 'Унесите износ од 0,01 до 1.000.000.000.000',
@@ -377,6 +382,9 @@ export const UI_TEXT = {
     addedToast: 'добавлено',
     savedToast: 'Запись сохранена',
     saveFailedToast: 'Изменения не сохранены. Экспортируйте данные перед закрытием приложения.',
+    loadFailedMessage:
+      'Не удалось прочитать сохранённые данные. Ничего не изменилось. Попробуйте снова открыть журнал.',
+    retryLoad: 'Повторить',
     saveConflictWarning:
       'Данные изменились в другой вкладке. Экспортируйте несохранённые изменения из настроек, затем обновите страницу.',
     invalidAmountToast: 'Введите сумму от 0,01 до 1 000 000 000 000',

@@ -68,6 +68,54 @@ function changeExpenses(app) {
 describe('App persistence hydration', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it('hides the ledger and blocks saving until Retry loads the existing expenses', async () => {
+    const retry = deferred();
+    const load = vi
+      .spyOn(persistence, 'loadPersistedState')
+      .mockResolvedValueOnce(null)
+      .mockReturnValueOnce(retry.promise);
+    const save = vi.spyOn(persistence, 'savePersistedStateAsync').mockResolvedValue(true);
+    const app = submissionApp({ showAdd: false, showSplash: false });
+    const expenses = [{ id: 'existing', amount: 19, date: '2026-07-01', categoryId: 'other', note: 'Existing entry' }];
+    app._mounted = true;
+    await app.hydratePersistedState();
+    const failure = app.state;
+    const markup = renderToStaticMarkup(app.render());
+    expect(markup).toContain(UI_TEXT.en.loadFailedMessage);
+    expect(markup).toContain(`>${UI_TEXT.en.retryLoad}</button>`);
+    expect(markup).not.toContain('cb-ledger');
+    app._lastTotal = app.computeFilteredTotal();
+    changeExpenses(app);
+    expect(save).not.toHaveBeenCalled();
+
+    const loading = app.retryPersistedState();
+    app.retryPersistedState();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(app.state.persistenceSession).toBeNull();
+    retry.resolve({ expenses });
+    await loading;
+    expect(app.state.expenses).toEqual(expenses);
+    expect(app.state.failedPersistenceSession).toBeNull();
+    app._lastTotal = app.computeFilteredTotal();
+    app.componentDidUpdate({}, failure);
+    expect(save).not.toHaveBeenCalled();
+    changeExpenses(app);
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it('retains the existing demo state on a confirmed empty store', async () => {
+    vi.spyOn(persistence, 'loadPersistedState').mockResolvedValue({});
+    const app = new App({});
+    const demoExpenses = app.state.expenses;
+    app.setState = (update) => {
+      app.state = { ...app.state, ...update(app.state) };
+    };
+    await app.hydratePersistedState();
+    expect(app.state.expenses).toBe(demoExpenses);
+    expect(app.state.persistenceSession).toBe(app._persistence);
+    expect(app.state.failedPersistenceSession).toBeNull();
+  });
+
   it.each(['old', 'new'])('only commits the live hydration when %s resolves first', async (first) => {
     const oldResult = deferred();
     const newResult = deferred();
