@@ -33,6 +33,27 @@ describe('parseJsonImport', () => {
     expect(() => parseJsonImport('{"expenses":"nope"}', categories)).toThrow('importMissingExpenses');
   });
 
+  it('rejects ambiguous source category IDs, including whitespace variants', () => {
+    const text = JSON.stringify({
+      categories: [
+        { id: 'travel', name: 'Travel' },
+        { id: 'travel ', name: 'Fuel' }
+      ],
+      expenses: [{ amount: 10, date: '2026-07-01', categoryId: 'travel' }]
+    });
+    expect(() => parseJsonImport(text, categories)).toThrow('importDuplicateCategoryId (row 2)');
+  });
+
+  it('still remaps a unique source category ID that collides with a local category', () => {
+    const text = JSON.stringify({
+      categories: [{ id: 'food', name: 'Travel' }],
+      expenses: [{ amount: 10, date: '2026-07-01', categoryId: 'food' }]
+    });
+    const { categories: merged, expenses } = parseJsonImport(text, categories);
+    expect(expenses[0].categoryId).toBe(merged.find((category) => category.name === 'Travel').id);
+    expect(expenses[0].categoryId).not.toBe('food');
+  });
+
   it('accepts canonical decimal strings and legacy exponent numbers', () => {
     const text = '{"expenses":[{"amount":" 12.345 ","date":"2024-02-29"},{"amount":1e2,"date":"2026-07-01"}]}';
     expect(parseJsonImport(text, categories).expenses.map((e) => e.amount)).toEqual([12.35, 100]);

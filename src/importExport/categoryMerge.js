@@ -1,4 +1,4 @@
-import { normalizeColor } from '../utils/validate.js';
+import { ImportError, normalizeColor } from '../utils/validate.js';
 import { hashCatColor } from '../utils/coin.js';
 
 const MAX_NAME_LENGTH = 100;
@@ -22,12 +22,17 @@ export function mergeImportedCategories(currentCategories, importedCategories) {
   });
 
   const importTick = Date.now();
+  const seenSourceIds = new Set();
   importedCategories.forEach((raw, i) => {
     const c = raw && typeof raw === 'object' ? raw : {};
+    const sourceId = safeSourceId(c.id);
+    if (sourceId) {
+      if (seenSourceIds.has(sourceId)) throw new ImportError('importDuplicateCategoryId', i + 1);
+      seenSourceIds.add(sourceId);
+    }
     const name = (typeof c.name === 'string' ? c.name : '').trim().slice(0, MAX_NAME_LENGTH);
     if (!name) return;
 
-    const sourceId = safeSourceId(c.id);
     const nameKey = name.toLowerCase();
     if (catByName.has(nameKey)) {
       if (sourceId) catById.set(sourceId, catByName.get(nameKey));

@@ -200,6 +200,7 @@ export const UI_TEXT = {
     importInvalidCsvQuotes: 'Row {row}: check CSV quotes. Wrap the whole field and double any quotes inside it.',
     importInvalidJson: 'The file is not valid JSON',
     importMissingExpenses: 'The JSON file must contain an expenses array',
+    importDuplicateCategoryId: 'Category {row}: repeated category ID in the JSON file',
     importInvalidRecord: 'Row {row}: invalid expense record',
     importInvalidAmount: 'Row {row}: use a decimal point and an amount from 0.01 (rounded) to 1,000,000,000,000',
     importInvalidDate: 'Row {row}: enter a valid date in YYYY-MM-DD format',
@@ -296,6 +297,7 @@ export const UI_TEXT = {
       'Ред {row}: проверите наводнике у CSV-у. Ставите цело поље под наводнике и удвојте наводнике унутар њега.',
     importInvalidJson: 'Датотека није исправан JSON',
     importMissingExpenses: 'JSON датотека мора да садржи низ expenses',
+    importDuplicateCategoryId: 'Категорија {row}: поновљени ID категорије у JSON датотеци',
     importInvalidRecord: 'Ред {row}: неисправан запис о трошку',
     importInvalidAmount: 'Ред {row}: користите децималну тачку и износ од 0,01 (заокружено) до 1.000.000.000.000',
     importInvalidDate: 'Ред {row}: унесите исправан датум у формату YYYY-MM-DD',
@@ -394,6 +396,7 @@ export const UI_TEXT = {
       'Строка {row}: проверьте кавычки в CSV. Возьмите всё поле в кавычки, а кавычки внутри него удвойте.',
     importInvalidJson: 'Файл не является корректным JSON',
     importMissingExpenses: 'В файле JSON должен быть массив expenses',
+    importDuplicateCategoryId: 'Категория {row}: повторяющийся ID категории в файле JSON',
     importInvalidRecord: 'Строка {row}: некорректная запись о расходе',
     importInvalidAmount:
       'Строка {row}: используйте десятичную точку и сумму от 0,01 (после округления) до 1 000 000 000 000',
