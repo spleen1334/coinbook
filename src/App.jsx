@@ -157,8 +157,29 @@ export default class App extends React.Component {
     if (this._appInstalledHandler) window.removeEventListener('appinstalled', this._appInstalledHandler);
   }
 
-  componentDidUpdate(_prevProps, prev) {
+  addButtonRef = React.createRef();
+  searchButtonRef = React.createRef();
+
+  getSnapshotBeforeUpdate(_prevProps, prev) {
+    if ((!prev.showAdd && this.state.showAdd) || (!prev.deleteModalId && this.state.deleteModalId)) {
+      return document.activeElement;
+    }
+    return null;
+  }
+
+  componentDidUpdate(_prevProps, prev, opener) {
     const s = this.state;
+    if (opener && ((!prev.showAdd && s.showAdd) || (!prev.deleteModalId && s.deleteModalId))) {
+      this._modalOpener = opener;
+    }
+    if ((prev.showAdd && !s.showAdd) || (prev.deleteModalId && !s.deleteModalId)) {
+      const target = this._modalOpener;
+      this._modalOpener = null;
+      (target?.isConnected && target !== document.body ? target : this.addButtonRef.current)?.focus({
+        preventScroll: true
+      });
+    }
+    if (prev.searchOpen && !s.searchOpen) this.searchButtonRef.current?.focus({ preventScroll: true });
     if (
       this._persistence &&
       s.persistenceSession === this._persistence &&
@@ -752,15 +773,16 @@ export default class App extends React.Component {
     const isSettings = s.screen === 'settings';
     const isHome = s.screen === 'home';
     const isGraph = s.screen === 'graph';
+    const ledgerModalOpen = s.showAdd || !!s.deleteModalId;
 
     return (
       <div className="cb-outer">
         <div className="cb-phone">
           {s.showSplash && <Splash fadingOut={s.splashFadingOut} />}
 
-          <div className="cb-app">
+          <div className="cb-app" inert={ledgerModalOpen}>
             {/* ===== FIXED HEADER ===== */}
-            <AppHeader app={this} s={s} v={v} t={t} />
+            <AppHeader app={this} s={s} v={v} t={t} searchButtonRef={this.searchButtonRef} />
             {s.persistenceConflict && <p role="alert">{t.saveConflictWarning}</p>}
 
             {/* ===== SCROLLABLE CONTENT ===== */}
@@ -789,7 +811,7 @@ export default class App extends React.Component {
                   onOpenDeleteAll={this.openDeleteAll}
                 />
               )}
-              {isHome && <LedgerScreen key={s.swipeTick} anim={v.contentAnim} v={v} t={t} />}
+              {isHome && <LedgerScreen swipeTick={s.swipeTick} anim={v.contentAnim} v={v} t={t} />}
               {isGraph && (
                 <>
                   <ChartPeriodControls app={this} t={t} hidden={s.searchOpen || v.isSearching} />
@@ -799,7 +821,7 @@ export default class App extends React.Component {
             </div>
 
             {/* ===== FIXED FOOTER ===== */}
-            <AppFooter app={this} s={s} t={t} />
+            <AppFooter app={this} s={s} t={t} addButtonRef={this.addButtonRef} />
           </div>
 
           {s.toastMsg && (
@@ -808,7 +830,7 @@ export default class App extends React.Component {
             </div>
           )}
 
-          {s.searchOpen && <SearchPopup app={this} s={s} v={v} />}
+          {s.searchOpen && <SearchPopup app={this} s={s} v={v} t={t} inert={ledgerModalOpen} />}
 
           {s.showAdd && (
             <AddSheet

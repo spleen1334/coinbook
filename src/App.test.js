@@ -10,6 +10,25 @@ import * as persistence from './persistence/localState.js';
 
 vi.mock('./utils/chaChing.js', () => ({ playChaChing: vi.fn() }));
 
+describe('App ledger overlay focus', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(['showAdd', 'deleteModalId'])('restores focus after %s closes', (field) => {
+    const app = new App({});
+    app._lastTotal = app.computeFilteredTotal();
+    const opener = { isConnected: true, focus: vi.fn() };
+    const flag = field === 'showAdd' ? true : 'expense-1';
+    vi.stubGlobal('document', { activeElement: opener, body: {} });
+    const prev = app.state;
+    const open = { ...prev, [field]: flag };
+    app.state = open;
+    app.componentDidUpdate({}, prev, app.getSnapshotBeforeUpdate({}, prev));
+    app.state = prev;
+    app.componentDidUpdate({}, open);
+    expect(opener.focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+});
+
 describe('App expense selection cache', () => {
   afterEach(() => vi.useRealTimers());
 

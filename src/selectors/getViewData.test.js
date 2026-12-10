@@ -243,7 +243,16 @@ describe('ledger recurrence view data', () => {
     app.getFilteredExpenses = () => app.state.expenses;
     app.convertAndFormatParts = () => ({ amount: '10.00' });
     const view = buildViewData(app);
-    expect(view.groupingOptions.find((option) => option.id === 'none').label).toBe('AMOUNT');
+    expect(view.groupingOptions.find((option) => option.id === 'none')).toMatchObject({
+      label: 'Amount',
+      active: false,
+      fg: '#6b5636'
+    });
+    expect(view.groupingOptions.find((option) => option.id === 'date')).toMatchObject({
+      label: 'Date',
+      active: true,
+      direction: 'desc'
+    });
     expect(view.groupedList[0].rows[0]).toMatchObject({ isRecurring: true, recurrenceLabel: 'Repeats monthly' });
   });
 });
