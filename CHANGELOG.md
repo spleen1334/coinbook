@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here.
 
+## [1.3.5] - 2026-12-10
+
+### Fixed
+
+- Make ledger navigation, sorting, and entry actions keyboard accessible, and give expense form fields accessible labels.
+- Improve ledger label legibility and enlarge the touch targets for search, close, and delete.
+- Keep coin and receipt animations as short accents, and skip nonessential motion when the device requests reduced motion.
+
+### Changed
+
+- Simplify the JSON and CSV import and export layout in Settings.
+
 ## [1.3.4] - 2026-11-28
 
 ### Fixed
