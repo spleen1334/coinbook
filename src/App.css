@@ -456,7 +456,7 @@ a:hover {
   border: 2.5px dashed #b5432e;
   border-radius: 50%;
   opacity: 0.4;
-  animation: cbSpin 4.8s linear infinite;
+  animation: cbSpin 4.8s linear;
 }
 .cb-splash-icon {
   position: relative;
@@ -863,7 +863,7 @@ a:hover {
   background:
     radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 45%),
     radial-gradient(circle at 72% 84%, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 55%), #3f6b52;
-  animation: cbCoinBobA 7.5s ease-in-out infinite;
+  animation: cbCoinBobA 3s ease-in-out;
 }
 .cb-coin-2 {
   position: absolute;
@@ -874,7 +874,7 @@ a:hover {
   background:
     radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 45%),
     radial-gradient(circle at 72% 84%, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 55%), #b5432e;
-  animation: cbCoinBobB 8.6s ease-in-out infinite;
+  animation: cbCoinBobB 3.5s ease-in-out;
 }
 .cb-coin-3 {
   position: absolute;
@@ -888,7 +888,7 @@ a:hover {
   box-shadow:
     0 3px 5px rgba(0, 0, 0, 0.3),
     inset 0 1px 1px rgba(255, 255, 255, 0.5);
-  animation: cbCoinBobC 6.8s ease-in-out infinite;
+  animation: cbCoinBobC 4s ease-in-out;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -934,7 +934,7 @@ a:hover {
   background:
     radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 45%),
     radial-gradient(circle at 72% 84%, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 55%), #a67c3d;
-  animation: cbCoinBobB 9.4s ease-in-out infinite;
+  animation: cbCoinBobB 3.5s ease-in-out;
 }
 .cb-coin-solo-b {
   width: 100%;
@@ -942,7 +942,7 @@ a:hover {
   background:
     radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 45%),
     radial-gradient(circle at 72% 84%, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 55%), #6b4a6b;
-  animation: cbCoinBobC 8.1s ease-in-out infinite;
+  animation: cbCoinBobC 4s ease-in-out;
 }
 .cb-coin-solo-c {
   width: 100%;
@@ -950,7 +950,7 @@ a:hover {
   background:
     radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 45%),
     radial-gradient(circle at 72% 84%, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 55%), #2f4d3a;
-  animation: cbCoinBobA 9.9s ease-in-out infinite;
+  animation: cbCoinBobA 3s ease-in-out;
 }
 .cb-coin-solo-d {
   width: 100%;
@@ -958,7 +958,7 @@ a:hover {
   background:
     radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 45%),
     radial-gradient(circle at 72% 84%, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0) 55%), #8a5a3b;
-  animation: cbCoinBobB 7.2s ease-in-out infinite;
+  animation: cbCoinBobB 3.5s ease-in-out;
 }
 .cb-coin-solo-a,
 .cb-coin-solo-b,
@@ -1360,7 +1360,7 @@ a:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: background 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .cb-nav-label {
   font-size: 10.5px;
@@ -1393,12 +1393,7 @@ a:hover {
   object-fit: contain;
   pointer-events: none;
   user-select: none;
-  animation: cbFabAttention 6s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .cb-fab-icon {
-    animation: none;
-  }
+  animation: cbFabAttention 4s ease-in-out;
 }
 
 /* ---- toast ---- */
@@ -2411,4 +2406,42 @@ a:hover {
 }
 .cb-sheet-viewport .cb-sheet-actions-memo-editing {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-splash-ring,
+  .cb-splash-icon,
+  .cb-splash-coin,
+  .cb-coin-cluster,
+  .cb-coin-scatter,
+  .cb-coin,
+  .cb-fab-icon,
+  .cb-toast,
+  .cb-scrim,
+  .cb-search-popup,
+  .cb-modal,
+  .cb-settings-anim,
+  .cb-coin-select-face,
+  .cb-category-grid,
+  .cb-new-cat-panel,
+  .cb-sheet,
+  .cb-ledger-entries,
+  .cb-row,
+  .cb-chart-screen,
+  .cb-chart-donut-wrap svg,
+  .cb-chart-donut-wrap circle {
+    animation: none !important;
+  }
+  .hover-lift,
+  .hover-gear,
+  .hover-nav,
+  .hover-fab,
+  .hover-stamp,
+  .press-96,
+  .cb-ledger-period-arrow,
+  .cb-nav-icon-wrap,
+  .cb-recurrence-toggle,
+  .cb-recurrence-toggle-icon {
+    transition: none;
+  }
 }
