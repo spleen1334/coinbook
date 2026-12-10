@@ -1821,10 +1821,10 @@ a:hover {
 }
 .cb-transfer-card {
   min-width: 0;
-  padding: 9px;
-  border: 1.5px solid #c9b98f;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.18);
+}
+.cb-transfer-card + .cb-transfer-card {
+  border-left: 1px dashed #c9b98f;
+  padding-left: 8px;
 }
 .cb-transfer-heading {
   margin-bottom: 7px;
