@@ -4,7 +4,7 @@ import { CurrencyBadge } from './CurrencyBadge.jsx';
 import { APP_ICON_URL } from '../utils/appIcon.js';
 import { amountBandClass } from '../utils/amountBand.js';
 
-export function AppHeader({ app, s, v, t }) {
+export function AppHeader({ app, s, v, t, searchButtonRef }) {
   const isSettings = s.screen === 'settings';
   const notSettings = !isSettings;
   const isGraph = s.screen === 'graph';
@@ -22,7 +22,9 @@ export function AppHeader({ app, s, v, t }) {
   );
 
   const ledgerPeriodButton = (direction) => (
-    <div
+    <button
+      type="button"
+      aria-label={direction < 0 ? t.previousPeriod : t.nextPeriod}
       className={`cb-ledger-period-arrow cb-ledger-period-arrow-${direction < 0 ? 'left' : 'right'} hover-chevron`}
       onClick={() => app.shiftPeriod(direction)}
     >
@@ -36,21 +38,34 @@ export function AppHeader({ app, s, v, t }) {
           strokeLinejoin="round"
         />
       </svg>
-    </div>
+    </button>
   );
 
   return (
     <div className={`cb-header ${isGraph ? 'cb-header-graph' : ''}`}>
-      <div className="cb-gear hover-gear" onClick={app.goSettings}>
+      <button
+        type="button"
+        className="cb-gear hover-gear"
+        aria-label={t.settingsTitle}
+        aria-pressed={isSettings}
+        onClick={app.goSettings}
+      >
         ⚙
-      </div>
+      </button>
       {notSettings && (
-        <div className="cb-search-btn hover-chevron" onClick={app.toggleSearch}>
-          <svg width="15" height="15" viewBox="0 0 15 15">
+        <button
+          ref={searchButtonRef}
+          type="button"
+          className="cb-search-btn hover-chevron"
+          aria-label={t.search}
+          aria-expanded={s.searchOpen}
+          onClick={app.toggleSearch}
+        >
+          <svg width="15" height="15" viewBox="0 0 15 15" aria-hidden="true">
             <circle cx="6.5" cy="6.5" r="5" fill="none" stroke="#2c2416" strokeWidth="1.6" />
             <line x1="10.3" y1="10.3" x2="14" y2="14" stroke="#2c2416" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
-        </div>
+        </button>
       )}
 
       <div className="cb-brand">
@@ -77,8 +92,10 @@ export function AppHeader({ app, s, v, t }) {
             <>
               <div className={periodRowClass}>
                 {v.periods.map((p) => (
-                  <div
+                  <button
                     key={p.id}
+                    type="button"
+                    aria-pressed={s.period === p.id}
                     className="cb-period-tab hover-lift"
                     onClick={p.select}
                     style={{
@@ -91,7 +108,7 @@ export function AppHeader({ app, s, v, t }) {
                   >
                     <PeriodIcon id={p.id} />
                     {p.label}
-                  </div>
+                  </button>
                 ))}
               </div>
 

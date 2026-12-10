@@ -63,6 +63,23 @@ describe('AddSheet', () => {
     expect(find(render(), (node) => node.props?.className === 'cb-amount-currency').props.children).toBe('RSD');
   });
 
+  it('associates visible labels and focuses the close button rather than an input', () => {
+    const onClose = vi.fn();
+    props = { ...props, onClose, recurring: true, t: { amount: 'Amount', startDate: 'Start date', memo: 'Memo' } };
+    const tree = render();
+    for (const [id, text] of [
+      ['cb-expense-amount', 'Amount'],
+      ['cb-expense-date', 'Start date'],
+      ['cb-expense-memo', 'Memo']
+    ]) {
+      expect(find(tree, (node) => node.type === 'label' && node.props.htmlFor === id)?.props.children).toBe(text);
+      expect(find(tree, (node) => node.type === 'input' && node.props.id === id)).toBeDefined();
+    }
+    expect(find(tree, (node) => node.props?.autoFocus)).toMatchObject({ type: 'button', props: { onClick: onClose } });
+    find(tree, (node) => node.props?.role === 'dialog').props.onKeyDown({ key: 'Escape', preventDefault: vi.fn() });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('dismisses on an outside pointer, including non-focusable content, and reopens when typing', () => {
     let tree = render();
     const wrap = find(tree, (node) => node.props?.className === 'cb-memo-wrap');

@@ -16,7 +16,7 @@ function buildAccentToggle(options, activeId, selectFn, { activeBorderWidth, act
       ...o,
       select: selectFn(o.id),
       bg: active ? ACCENT : '#f4ecd8',
-      fg: active ? PAPER_FG : '#8a7355',
+      fg: active ? PAPER_FG : '#6b5636',
       border: active ? `${activeBorderWidth}px solid #7a2a1c` : '1.5px solid rgba(44,36,22,0.25)',
       shadow: active ? `0 ${activeShadowWidth}px 0 #7a2a1c` : '0 1px 0 rgba(44,36,22,0.1)'
     };
@@ -278,22 +278,17 @@ export function buildViewData(app, expenseData = app.getExpenseData()) {
     { activeBorderWidth: 2.5, activeShadowWidth: 3, includeScale: true }
   );
 
-  const groupingSortMark = (id) => {
-    if (id === 'date') return app.state.dateSortDir === 'desc' ? ' ↓' : ' ↑';
-    if (id === 'category') return app.state.categorySortDir === 'desc' ? ' ↓' : ' ↑';
-    return app.state.ungroupedSortDir === 'desc' ? ' ↓' : ' ↑';
-  };
+  const { listGrouping, dateSortDir, categorySortDir, ungroupedSortDir } = app.state;
   const groupingOptionsBase = [
-    { id: 'date', label: 'DATE' },
-    { id: 'category', label: 'CATEGORY' },
-    { id: 'none', label: 'AMOUNT' }
-  ].map((o) => ({ ...o, label: o.label + (app.state.listGrouping === o.id ? groupingSortMark(o.id) : '') }));
-  const groupingOptions = buildAccentToggle(
-    groupingOptionsBase,
-    app.state.listGrouping,
-    (id) => () => app.setListGrouping(id),
-    { activeBorderWidth: 2, activeShadowWidth: 2, includeScale: false }
-  );
+    { id: 'date', label: t.date, direction: dateSortDir },
+    { id: 'category', label: t.category, direction: categorySortDir },
+    { id: 'none', label: t.amount, direction: ungroupedSortDir }
+  ].map((o) => ({ ...o, active: o.id === listGrouping }));
+  const groupingOptions = buildAccentToggle(groupingOptionsBase, listGrouping, (id) => () => app.setListGrouping(id), {
+    activeBorderWidth: 2,
+    activeShadowWidth: 2,
+    includeScale: false
+  });
 
   const { categoriesForPicker, selectedCatObj, selectedCatLabel } = buildCategoryPicker(app, catById);
 

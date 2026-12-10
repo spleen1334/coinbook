@@ -159,6 +159,15 @@ export function AddSheet({
       <div
         ref={sheetRef}
         className={sheetClassName}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cb-expense-sheet-title"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            onClose();
+          }
+        }}
         style={{
           animation: isClosing ? 'cbSheetDown 0.22s ease-in forwards' : 'cbSheetUp 0.22s ease-out',
           '--cb-visual-viewport-height': viewportMetrics ? `${viewportMetrics.height}px` : undefined,
@@ -192,18 +201,30 @@ export function AddSheet({
         >
           <div className="cb-sheet-body">
             <div className="cb-sheet-heading">
-              <div className="cb-sheet-title">{isEditing ? t.editEntry : t.newEntry}</div>
-              <button type="button" className="cb-round-btn hover-delete" onClick={onClose} aria-label={t.close}>
+              <div className="cb-sheet-title" id="cb-expense-sheet-title">
+                {isEditing ? t.editEntry : t.newEntry}
+              </div>
+              <button
+                type="button"
+                className="cb-round-btn hover-delete"
+                onClick={onClose}
+                aria-label={t.close}
+                autoFocus
+              >
                 ✕
               </button>
             </div>
 
-            <div className="cb-field-label">{t.amount}</div>
+            <label className="cb-field-label" htmlFor="cb-expense-amount">
+              {t.amount}
+            </label>
             <div className="cb-amount-input-wrap">
               <input
                 ref={amountRef}
+                id="cb-expense-amount"
                 type="number"
                 name="amount"
+                aria-describedby="cb-expense-currency"
                 inputMode="decimal"
                 enterKeyHint="next"
                 step="0.01"
@@ -215,14 +236,19 @@ export function AddSheet({
                 onKeyDown={(event) => focusNext(event, dateRef)}
                 className="cb-input cb-input-amount"
               />
-              <span className="cb-amount-currency">RSD</span>
+              <span className="cb-amount-currency" id="cb-expense-currency">
+                RSD
+              </span>
             </div>
 
             <div className="cb-date-recurrence-row">
               <div className="cb-date-field">
-                <div className="cb-field-label">{recurring ? t.startDate : t.date}</div>
+                <label className="cb-field-label" htmlFor="cb-expense-date">
+                  {recurring ? t.startDate : t.date}
+                </label>
                 <input
                   ref={dateRef}
+                  id="cb-expense-date"
                   type="date"
                   name="date"
                   value={date}
@@ -273,8 +299,11 @@ export function AddSheet({
                     </button>
                   ))}
                 </div>
-                <div className="cb-field-label">{t.endDate}</div>
+                <label className="cb-field-label" htmlFor="cb-expense-end">
+                  {t.endDate}
+                </label>
                 <input
+                  id="cb-expense-end"
                   type="date"
                   name="recurrence-end"
                   value={recurrenceEnd}
@@ -283,23 +312,35 @@ export function AddSheet({
                   onFocus={focusOtherField}
                   className="cb-input cb-input-date"
                   aria-invalid={recurrenceInvalid}
+                  aria-describedby={recurrenceInvalid ? 'cb-expense-end-error' : undefined}
                 />
-                {recurrenceInvalid && <div className="cb-field-error">{t.recurrenceDateError}</div>}
+                {recurrenceInvalid && (
+                  <div id="cb-expense-end-error" className="cb-field-error">
+                    {t.recurrenceDateError}
+                  </div>
+                )}
               </div>
             )}
 
-            <div className="cb-field-label">{t.category}</div>
+            <label className="cb-field-label" htmlFor="cb-expense-category" id="cb-expense-category-label">
+              {t.category}
+            </label>
             <button
+              id="cb-expense-category"
               type="button"
               className="cb-category-select hover-lift"
               onClick={onToggleCategoryPicker}
               onFocus={focusOtherField}
+              aria-expanded={categoryPickerOpen}
+              aria-labelledby="cb-expense-category-label cb-expense-category-value"
             >
               <div className="cb-coin-select-face" style={{ background: coinFace(selectedCategoryColor) }}>
                 <div className="cb-coin-select-rim" />
                 <span className="cb-coin-select-letter">{selectedCategoryLabel.charAt(0).toUpperCase()}</span>
               </div>
-              <div style={{ flex: 1 }}>{selectedCategoryLabel}</div>
+              <div id="cb-expense-category-value" style={{ flex: 1 }}>
+                {selectedCategoryLabel}
+              </div>
               <div style={{ fontSize: 11, opacity: 0.7 }}>{categoryPickerOpen ? '▴' : '▾'}</div>
             </button>
 
@@ -391,9 +432,12 @@ export function AddSheet({
               </div>
             )}
 
-            <div className="cb-field-label">{t.memo}</div>
+            <label className="cb-field-label" htmlFor="cb-expense-memo">
+              {t.memo}
+            </label>
             <div ref={memoWrapRef} className="cb-memo-wrap">
               <input
+                id="cb-expense-memo"
                 type="text"
                 enterKeyHint="done"
                 placeholder={t.memoPlaceholder}
