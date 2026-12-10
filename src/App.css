@@ -558,14 +558,16 @@ a:hover {
 }
 .cb-gear {
   position: absolute;
-  top: 18px;
-  right: 16px;
+  top: 16px;
+  right: 14px;
   z-index: 5;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border-radius: 50%;
   border: 1.5px solid #2c2416;
   background: rgba(255, 255, 255, 0.35);
+  color: #2c2416;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -577,19 +579,33 @@ a:hover {
 }
 .cb-search-btn {
   position: absolute;
-  top: 22px;
-  left: 16px;
+  top: 16px;
+  left: 10px;
   z-index: 5;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border-radius: 50%;
-  border: 1.5px solid #2c2416;
-  background: rgba(255, 255, 255, 0.35);
+  border: 0;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   transition: background 0.2s ease;
+}
+.cb-search-btn::before {
+  content: '';
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid #2c2416;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+.cb-search-btn svg {
+  position: relative;
 }
 .cb-brand {
   display: flex;
@@ -635,6 +651,7 @@ a:hover {
   border-radius: 7px;
   cursor: pointer;
   font-weight: 700;
+  font-family: inherit;
   transition: transform 0.15s ease;
 }
 
@@ -663,9 +680,9 @@ a:hover {
   transform: rotate(-0.5deg);
 }
 .cb-total-label {
-  font-size: 9px;
-  letter-spacing: 2.5px;
-  color: #a8916c;
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  color: #6b5636;
   text-align: center;
 }
 .cb-total-value {
@@ -777,6 +794,9 @@ a:hover {
   align-items: center;
   justify-content: center;
   color: #7a5a35;
+  padding: 0;
+  border: 0;
+  background: transparent;
   cursor: pointer;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
   transform: translateY(-50%);
@@ -1006,8 +1026,9 @@ a:hover {
   justify-content: center;
   gap: 5px;
   padding: 7px 2px;
-  font-size: 9.5px;
-  letter-spacing: 0.5px;
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0;
   border-radius: 6px;
   cursor: pointer;
   font-weight: 700;
@@ -1079,11 +1100,31 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 6px;
+  padding: 4px 6px;
   border-radius: 8px;
   border-bottom: 1px solid rgba(139, 120, 80, 0.18);
   cursor: pointer;
   touch-action: pan-y;
+}
+.cb-row-edit {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cb-row-edit:focus-visible {
+  outline: 3px solid #2f6b52;
+  outline-offset: -3px;
+  border-radius: 4px;
 }
 .cb-row-amount {
   display: flex;
@@ -1163,10 +1204,17 @@ a:hover {
   pointer-events: none;
 }
 .cb-donut-label {
-  font-size: 9px;
+  display: -webkit-box;
+  max-width: 110px;
+  overflow: hidden;
+  font-size: 12px;
   letter-spacing: 1.5px;
-  color: #8a7355;
+  line-height: 1.2;
+  color: #6b5636;
   text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .cb-donut-value {
   display: flex;
@@ -1346,10 +1394,15 @@ a:hover {
 }
 .cb-nav-btn {
   flex: 1;
+  min-height: 44px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
   cursor: pointer;
   transition: transform 0.15s ease;
 }
@@ -1455,7 +1508,7 @@ a:hover {
 .cb-input {
   box-sizing: border-box;
   font-family: 'Courier Prime', monospace;
-  font-size: 13px;
+  font-size: 16px;
   padding: 6px 8px;
   border: 1px solid #2c2416;
   border-radius: 6px;
@@ -1465,14 +1518,14 @@ a:hover {
 }
 .cb-input-pill {
   flex: 1;
-  font-size: 13px;
+  font-size: 16px;
   padding: 9px 12px;
   border: 1.5px solid #2c2416;
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.6);
 }
 .cb-input-danger {
-  font-size: 15px;
+  font-size: 16px;
   text-align: center;
   padding: 9px 10px;
   border: 1.5px solid #b5432e;
@@ -1493,7 +1546,7 @@ a:hover {
   margin-bottom: 14px;
 }
 .cb-input-date {
-  font-size: 14px;
+  font-size: 16px;
   padding: 8px 10px;
   border: 1.5px solid #2c2416;
   border-radius: 8px;
@@ -1583,7 +1636,7 @@ a:hover {
   font-weight: 700;
 }
 .cb-input-memo {
-  font-size: 14px;
+  font-size: 16px;
   padding: 8px 10px;
   border: 1.5px solid #2c2416;
   border-radius: 8px;
@@ -1631,24 +1684,36 @@ a:hover {
 }
 
 .cb-round-btn {
-  width: 30px;
-  height: 30px;
+  position: relative;
+  width: 44px;
+  height: 44px;
   flex: none;
   border-radius: 50%;
-  border: 1.5px solid #2c2416;
+  border: 0;
+  padding: 0;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 14px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease;
+}
+.cb-round-btn::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1.5px solid #2c2416;
+  border-radius: 50%;
+  pointer-events: none;
 }
 .cb-round-btn-sm {
-  width: 26px;
-  height: 26px;
   font-size: 12px;
-  border: 1.5px solid #c9b98f;
   color: #8a7355;
+}
+.cb-round-btn-sm::before {
+  inset: 9px;
+  border-color: #c9b98f;
 }
 
 .cb-modal {
@@ -1688,6 +1753,7 @@ a:hover {
   letter-spacing: 0.5px;
   border-radius: 8px;
   cursor: pointer;
+  font-family: inherit;
   transition: transform 0.15s ease;
 }
 .cb-modal-btn-danger {
@@ -1696,6 +1762,8 @@ a:hover {
 }
 .cb-modal-btn-outline {
   border: 1.5px solid #2c2416;
+  background: transparent;
+  color: inherit;
 }
 
 /* ---- settings ---- */
@@ -2067,9 +2135,10 @@ a:hover {
   font-size: 19px;
 }
 .cb-field-label {
-  font-size: 10px;
+  display: block;
+  font-size: 12px;
   letter-spacing: 1px;
-  color: #8a7355;
+  color: #6b5636;
   margin-bottom: 4px;
 }
 .cb-category-select {
@@ -2146,7 +2215,7 @@ a:hover {
   background: transparent;
   color: #2c2416;
   font:
-    12px 'Courier Prime',
+    16px 'Courier Prime',
     monospace;
 }
 .cb-category-search::placeholder {
