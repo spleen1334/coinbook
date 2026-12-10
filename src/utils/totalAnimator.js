@@ -11,6 +11,10 @@ export function createTotalAnimator({ getValue, setValue }) {
 
   function animate(target, fromZero) {
     cancel();
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setValue(target);
+      return;
+    }
     const startVal = fromZero ? 0 : getValue() || 0;
     const startTime = Date.now();
     const duration = 650;
