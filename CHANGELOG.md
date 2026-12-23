@@ -2,17 +2,17 @@
 
 All notable changes to this project are documented here.
 
-## [4.0.0] - 2026-12-23
+## [1.7.0] - 2026-12-23
 
 ### Added
 
-- Open Spending Trends from Chart to compare six calendar months, view month-to-month changes, and filter by category.
+- Open Spending Trends from Chart for month-on-month and year-on-year comparisons, six-month and grouped annual charts, percentage changes, and searchable category filters with dual-bar category comparisons.
 
 ### Changed
 
 - Extend phone browser smoke checks to cover undo, full backup and restore, category management, and spending trends.
 
-## [3.0.0] - 2026-12-23
+## [1.6.0] - 2026-12-23
 
 ### Added
 
@@ -22,7 +22,7 @@ All notable changes to this project are documented here.
 
 - Preserve category management metadata in local storage, full backups, and legacy JSON imports.
 
-## [2.0.0] - 2026-12-23
+## [1.5.0] - 2026-12-23
 
 ### Added
 

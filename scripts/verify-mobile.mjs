@@ -227,26 +227,91 @@ async function checkPhone(url, viewport) {
     assert.equal(archivedCategory.archived, true);
     assert.equal(archivedCategory.customName, true);
 
+    // Seed an isolated backup with both years so the comparison verifies
+    // positive and negative changes across all twelve month buckets.
+    const month = new Date();
+    const trendEntries = [];
+    for (const year of [month.getFullYear() - 1, month.getFullYear()]) {
+      for (let index = 0; index < 12; index += 1) {
+        for (const [categoryIndex, categoryId] of ['food', 'other', 'transport'].entries()) {
+          trendEntries.push({
+            id: 'trend-smoke-' + year + '-' + index + '-' + categoryIndex,
+            date: year + '-' + String(index + 1).padStart(2, '0') + '-01',
+            amount: 2500 + ((index * 7 + categoryIndex * 3 + year) % 10) * 850,
+            categoryId,
+            note: 'Trend comparison fixture'
+          });
+        }
+      }
+    }
+    const trendBackup = {
+      ...archivedBackup,
+      state: { ...archivedBackup.state, expenses: [...archivedBackup.state.expenses, ...trendEntries] }
+    };
+    page.once('dialog', (dialog) => dialog.accept());
+    await restoreInput.setInputFiles({
+      name: 'trend-fixture.coinbook',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(trendBackup))
+    });
+    await page.getByText('Backup restored', { exact: false }).waitFor();
+    await page.locator('.cb-toast').waitFor({ state: 'hidden' });
+    const captureTrends = async (name) => {
+      if (process.env.COINBOOK_TRENDS_SCREENSHOTS === '1') {
+        await page.screenshot({
+          path: '/tmp/coinbook-trends-' + viewport.width + '-' + name + '.png',
+          animations: 'disabled'
+        });
+      }
+    };
     await page.getByRole('button', { name: 'Chart', exact: true }).tap();
-    await page.getByRole('button', { name: 'Spending trends', exact: true }).tap();
+    const trendsLaunch = page.getByRole('button', { name: 'Spending trends', exact: true });
+    await trendsLaunch.waitFor();
+    assert.ok((await trendsLaunch.boundingBox()).height >= 44);
+    await captureTrends('launch');
+    await trendsLaunch.tap();
     await page.getByRole('heading', { name: 'Spending trends', exact: true }).waitFor();
     await assertPhoneFits(page, viewport.width);
     assert.equal(await page.locator('.cb-trends-bar-row').count(), 6);
-    const trendCategory = page.getByLabel('Category', { exact: true });
-    await trendCategory.selectOption('food');
-    assert.equal(await trendCategory.locator('option:checked').textContent(), renamed);
+    assert.equal(
+      await page.getByRole('button', { name: 'Month-on-month', exact: true }).getAttribute('aria-pressed'),
+      'true'
+    );
+    assert.ok(await page.locator('.cb-content').evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
+    await captureTrends('monthly');
+    const trendCategory = page.getByRole('button', { name: /^Category:/ });
+    await trendCategory.tap();
+    const filterDialog = page.getByRole('dialog', { name: 'Category', exact: true });
+    await filterDialog.waitFor();
+    assert.equal(
+      await filterDialog.getByRole('button', { name: 'All categories' }).getAttribute('aria-pressed'),
+      'true'
+    );
+    await captureTrends('picker');
+    const filterSearch = filterDialog.getByRole('searchbox', { name: 'Search categories' });
+    await filterSearch.fill(renamed);
+    await page.setViewportSize({ ...viewport, height: 420 });
+    await page.waitForFunction(() => {
+      const input = document.activeElement;
+      if (input?.getAttribute('aria-label') !== 'Search categories') return false;
+      const rect = input.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= (window.visualViewport?.height || innerHeight) + 1;
+    });
+    await page.setViewportSize(viewport);
+    await filterDialog.getByRole('button', { name: new RegExp(renamed) }).tap();
+    await filterDialog.waitFor({ state: 'hidden' });
+    assert.match(await trendCategory.getAttribute('aria-label'), new RegExp(renamed));
     const monthHeading = page.locator('.cb-trends-month');
     const selectedMonth = await monthHeading.textContent();
-    const month = new Date();
     const key = (date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
-    const monthTotal = (date) =>
-      archivedBackup.state.expenses
-        .filter((entry) => entry.categoryId === 'food' && entry.date.startsWith(key(date)))
+    const total = (prefix, categoryId = 'food') =>
+      trendBackup.state.expenses
+        .filter((entry) => (!categoryId || entry.categoryId === categoryId) && entry.date.startsWith(prefix))
         .reduce((sum, entry) => sum + Math.round(entry.amount * 100), 0) / 100;
     const display = (value) =>
       'RSD ' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const trendSummary = page.locator('.cb-trends-summary strong');
-    assert.equal(await trendSummary.nth(1).textContent(), display(monthTotal(month)));
+    const trendSummary = page.locator('.cb-trends-totals strong');
+    assert.equal(await trendSummary.nth(1).textContent(), display(total(key(month))));
     assert.equal(await page.locator('.cb-trends-category-row h3').textContent(), renamed);
     await page.getByRole('button', { name: 'Previous month', exact: true }).tap();
     await page.waitForFunction(
@@ -255,18 +320,50 @@ async function checkPhone(url, viewport) {
     );
     assert.equal(
       await trendSummary.nth(1).textContent(),
-      display(monthTotal(new Date(month.getFullYear(), month.getMonth() - 1, 1)))
+      display(total(key(new Date(month.getFullYear(), month.getMonth() - 1, 1))))
     );
     await page.getByRole('button', { name: 'Current month', exact: true }).tap();
     assert.equal(await monthHeading.textContent(), selectedMonth);
+    await page.locator('.cb-trends-bar-row').nth(4).tap();
+    assert.equal(
+      await trendSummary.nth(1).textContent(),
+      display(total(key(new Date(month.getFullYear(), month.getMonth() - 1, 1))))
+    );
+    await page.getByRole('button', { name: 'Current month', exact: true }).tap();
     await page.getByRole('button', { name: 'Next month', exact: true }).tap();
     assert.equal(
       await trendSummary.nth(1).textContent(),
-      display(monthTotal(new Date(month.getFullYear(), month.getMonth() + 1, 1)))
+      display(total(key(new Date(month.getFullYear(), month.getMonth() + 1, 1))))
     );
+    await page.getByRole('button', { name: 'Current month', exact: true }).tap();
+    await page.getByRole('button', { name: 'Year-on-year', exact: true }).tap();
+    assert.equal(await monthHeading.textContent(), String(month.getFullYear()));
+    assert.equal(await page.locator('.cb-trends-year-group').count(), 12);
+    assert.equal(await trendSummary.nth(0).textContent(), display(total(String(month.getFullYear() - 1))));
+    assert.equal(await trendSummary.nth(1).textContent(), display(total(String(month.getFullYear()))));
+    await page.getByRole('button', { name: 'Previous year', exact: true }).tap();
+    assert.equal(await trendSummary.nth(1).textContent(), display(total(String(month.getFullYear() - 1))));
+    await page.getByRole('button', { name: 'Current year', exact: true }).tap();
+    await page.getByRole('button', { name: 'Next year', exact: true }).tap();
+    assert.equal(await trendSummary.nth(1).textContent(), display(total(String(month.getFullYear() + 1))));
+    await page.getByRole('button', { name: 'Current year', exact: true }).tap();
+    await trendCategory.tap();
+    await filterDialog.getByRole('button', { name: 'All categories' }).tap();
+    assert.equal(await trendSummary.nth(1).textContent(), display(total(String(month.getFullYear()), null)));
+    assert.ok(await page.locator('.cb-content').evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
+    await captureTrends('yearly');
+    await page.getByText('Monthly totals', { exact: true }).tap();
+    const monthTable = page.locator('.cb-trends-month-details table');
+    assert.equal(await monthTable.locator('tbody tr').count(), 12);
+    await page.getByText('Monthly totals', { exact: true }).tap();
+    await page.locator('.cb-trends-comparison').scrollIntoViewIfNeeded();
+    await captureTrends('comparison');
     await page.getByRole('button', { name: '‹ Chart', exact: true }).tap();
-    await page.getByRole('button', { name: 'Spending trends', exact: true }).waitFor();
+    await trendsLaunch.waitFor();
     await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+    page.once('dialog', (dialog) => dialog.accept());
+    await restoreInput.setInputFiles(archivedBackupPath);
+    await page.getByText('Backup restored', { exact: false }).waitFor();
     await manageCategories();
     await page.getByRole('button', { name: /^Archived \(/ }).tap();
     await managerRow(renamed).tap();

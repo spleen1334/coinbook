@@ -1,6 +1,6 @@
 # Coin Book — Expense Ledger (React + PWA)
 
-A ledger-styled expense tracker with multi-currency support, EN/SR/RU UI text, day/week/month/year views, a category donut chart, CSV import/export, legacy JSON import, full backup and restore, and configurable number formatting. Data stays in the browser (IndexedDB, with a `localStorage` fallback/migration path).
+A ledger-styled expense tracker with multi-currency support, EN/SR/RU UI text, day/week/month/year views, a category donut chart, month-on-month and year-on-year spending trends with category filters, CSV import/export, legacy JSON import, full backup and restore, and configurable number formatting. Data stays in the browser (IndexedDB, with a `localStorage` fallback/migration path).
 
 The app is a Vite + React Progressive Web App using `vite-plugin-pwa`. It can be built as a static site and installed from HTTPS or localhost.
 
@@ -95,7 +95,7 @@ coinbook-pwa/
 
 There is no CI — `npm run check` (or just `npm test`) is the local gate before deploying. `npm run verify:pwa` additionally builds the app for both the root and `/coinbook/` base paths and checks the PWA artifacts (manifest, service worker, icons, no duplicate manifest tags, locally bundled precached fonts, correctly-rooted asset paths).
 
-For browser smoke tests, install Chromium once with `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium`, then run `npm run verify:mobile`. The script uses a fresh temporary build and isolated browser contexts for 390×844, 320×640 and desktop shell checks. It exercises search/edit, chart filtering, touch swipes, recurrence previews, viewport resizing, backup restore, offline reload and failed-save recovery.
+For browser smoke tests, install Chromium once with `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium`, then run `npm run verify:mobile`. The script uses a fresh temporary build and isolated browser contexts for 390×844, 320×640 and desktop shell checks. It exercises search/edit, chart filtering, spending trends, touch swipes, recurrence previews, viewport resizing, backup restore, category management, offline reload and failed-save recovery.
 
 ## Documentation
 
