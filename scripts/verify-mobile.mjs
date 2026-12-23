@@ -145,6 +145,42 @@ async function checkPhone(url, viewport) {
         }),
       note
     );
+    await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+    const downloadBackup = async () => {
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', { name: 'Create backup', exact: true }).click()
+      ]);
+      return download.path();
+    };
+    const fullBackupPath = await downloadBackup();
+    const fullBackup = JSON.parse(await readFile(fullBackupPath, 'utf8'));
+    assert.equal(fullBackup.format, 'coinbook-backup');
+    const restoreInput = page.locator('input[aria-label="Restore backup"]');
+    await page.locator('#cb-rate-EUR').fill('120.1234');
+    await page.locator('#cb-rate-EUR').blur();
+    await addExpense(page, 56.78, 'Temporary change after backup');
+    const changed = JSON.parse(await readFile(await downloadBackup(), 'utf8'));
+    assert.notEqual(changed.state.rates.EUR, fullBackup.state.rates.EUR);
+    assert.ok(changed.state.expenses.some((entry) => entry.note === 'Temporary change after backup'));
+
+    await restoreInput.setInputFiles({
+      name: 'invalid-backup.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from('{}')
+    });
+    await page.getByText('Invalid or unsupported Coin Book backup', { exact: false }).waitFor();
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await restoreInput.setInputFiles(fullBackupPath);
+    assert.deepEqual(JSON.parse(await readFile(await downloadBackup(), 'utf8')).state, changed.state);
+
+    page.once('dialog', (dialog) => dialog.accept());
+    await restoreInput.setInputFiles(fullBackupPath);
+    await page.getByText('Backup restored', { exact: false }).waitFor();
+    assert.deepEqual(JSON.parse(await readFile(await downloadBackup(), 'utf8')).state, fullBackup.state);
+    assert.equal(await page.locator('#cb-rate-EUR').inputValue(), String(1 / fullBackup.state.rates.EUR));
+    await assertPhoneFits(page, viewport.width);
+
     await context.setOffline(true);
     await page.reload();
     await page.locator('.cb-splash').waitFor({ state: 'hidden' });
@@ -164,7 +200,7 @@ async function checkPhone(url, viewport) {
     );
     assert.deepEqual(errors, []);
     console.log(
-      `✓ ${viewport.width}×${viewport.height}: search/edit, chart drill-down, swipe, recurrence preview, viewport resize, restore and offline reload`
+      `✓ ${viewport.width}×${viewport.height}: search/edit, chart drill-down, swipe, recurrence preview, viewport resize, JSON import, full backup restore and offline reload`
     );
   } finally {
     await context.close();

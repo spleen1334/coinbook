@@ -40,6 +40,7 @@ import { DeleteAllModal } from './components/DeleteAllModal.jsx';
 import { SearchPopup } from './components/SearchPopup.jsx';
 import { buildJsonExport, parseJsonImport } from './importExport/json.js';
 import { buildCsvExport, parseCsvImport } from './importExport/csv.js';
+import { buildFullBackup, parseFullBackup } from './importExport/backup.js';
 
 function today() {
   return new Date();
@@ -491,6 +492,67 @@ export default class App extends React.Component {
   exportCsv = () => {
     downloadFile(buildCsvExport(this.state.categories, this.state.expenses), 'coinbook-export.csv', 'text/csv');
   };
+  exportFullBackup = () => {
+    downloadFile(buildFullBackup(this.state), `coinbook-backup-${isoOf(today())}.json`, 'application/json');
+  };
+
+  onRestoreBackupFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024 && !window.confirm(this.getText().importLargeConfirm)) return;
+    let text;
+    try {
+      text = await this.readFileText(file);
+    } catch {
+      this.showToast(this.getText().importReadFailed, 'error');
+      return;
+    }
+    let restored;
+    try {
+      restored = parseFullBackup(text);
+    } catch {
+      this.showToast(this.getText().backupInvalid, 'error');
+      return;
+    }
+    const confirmation = this.getText()
+      .restoreConfirm.replace('{expenses}', restored.expenses.length)
+      .replace('{categories}', restored.categories.length);
+    if (!window.confirm(confirmation)) return;
+    if (this.state.persistenceConflict) {
+      this.showToast(this.getText().saveConflictWarning, 'error');
+      return;
+    }
+    clearTimeout(this._undoTimer);
+    clearTimeout(this._sheetCloseTimer);
+    this.requestExpenseTotalReplay();
+    this._saveSuccessMessage = UI_TEXT[restored.language].backupRestored;
+    this.setState({
+      ...restored,
+      rateInputs: Object.fromEntries(
+        ['USD', 'EUR', 'RUB', 'CNY'].map((code) => [code, String(1 / restored.rates[code])])
+      ),
+      periodOffset: 0,
+      screen: 'settings',
+      hoverCatId: null,
+      categoryFilterId: null,
+      searchOpen: false,
+      searchQuery: '',
+      showAdd: false,
+      sheetClosing: false,
+      editingId: null,
+      addingCategory: false,
+      categoryPickerOpen: false,
+      categoryPickerQuery: '',
+      noteSuggestionsOpen: false,
+      deleteModalId: null,
+      deleteAllOpen: false,
+      deleteAllText: '',
+      deletedEntry: null,
+      lastAddedId: null
+    });
+  };
+
   readFileText(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -795,8 +857,8 @@ export default class App extends React.Component {
                 <button type="button" className="cb-btn-outline" onClick={this.saveCurrentState}>
                   {t.retrySave}
                 </button>
-                <button type="button" className="cb-btn-outline" onClick={this.exportJson}>
-                  {t.exportJson}
+                <button type="button" className="cb-btn-outline" onClick={this.exportFullBackup}>
+                  {t.exportBackup}
                 </button>
               </div>
             )}
@@ -838,6 +900,8 @@ export default class App extends React.Component {
                   onInstallApp={this.installApp}
                   onExportJson={this.exportJson}
                   onExportCsv={this.exportCsv}
+                  onExportBackup={this.exportFullBackup}
+                  onRestoreBackupFile={this.onRestoreBackupFile}
                   onImportJsonFile={this.onImportJsonFile}
                   onImportCsvFile={this.onImportCsvFile}
                   onDone={this.goHome}

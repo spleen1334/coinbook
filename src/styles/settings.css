@@ -307,3 +307,28 @@
     radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.46), rgba(255, 255, 255, 0) 42%),
     radial-gradient(circle at 74% 82%, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0) 56%), #b07d2f;
 }
+
+.cb-backup-block {
+  border-bottom: 1px dashed #c9b98f;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+}
+.cb-backup-block p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.cb-backup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.cb-backup-actions .cb-btn-outline {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 4px;
+  color: inherit;
+  font-size: 11px;
+}

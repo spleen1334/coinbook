@@ -16,6 +16,8 @@ export function SettingsScreen({
   onInstallApp,
   onExportJson,
   onExportCsv,
+  onExportBackup,
+  onRestoreBackupFile,
   onImportJsonFile,
   onImportCsvFile,
   onDone,
@@ -164,6 +166,25 @@ export function SettingsScreen({
       <section className="cb-data-section" aria-labelledby="cb-data-heading">
         <div id="cb-data-heading" className="cb-section-label">
           {t.data}
+        </div>
+        <div className="cb-backup-block">
+          <div className="cb-transfer-heading">{t.fullBackup}</div>
+          <p>{t.backupDescription}</p>
+          <div className="cb-backup-actions">
+            <button type="button" className="cb-btn-outline hover-lift" onClick={onExportBackup}>
+              {t.exportBackup}
+            </button>
+            <label className="cb-btn-outline cb-btn-dashed hover-lift">
+              {t.restoreBackup}
+              <input
+                type="file"
+                aria-label={t.restoreBackup}
+                accept=".json,application/json"
+                onChange={onRestoreBackupFile}
+                style={{ display: 'none' }}
+              />
+            </label>
+          </div>
         </div>
         <div className="cb-transfer-grid">
           <div className="cb-transfer-card">
