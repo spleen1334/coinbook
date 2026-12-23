@@ -14,17 +14,22 @@ export function SettingsScreen({
   rateOptions = [],
   canInstallApp,
   onInstallApp,
-  onExportJson,
   onExportCsv,
+  onExportBackup,
+  onRestoreBackupFile,
   onImportJsonFile,
   onImportCsvFile,
   onDone,
-  onOpenDeleteAll
+  onOpenDeleteAll,
+  onManageCategories
 }) {
   return (
     <div className="cb-settings-anim">
       <div className="cb-settings-title">{t.settingsTitle}</div>
 
+      <button type="button" className="cb-btn-outline cb-category-manager-link hover-lift" onClick={onManageCategories}>
+        {t.categoryManagement}
+      </button>
       <div className="cb-section-label">{t.language}</div>
       <div className="cb-choice-row" style={{ marginBottom: 18 }}>
         {languageOptions.map((lo) => (
@@ -165,37 +170,45 @@ export function SettingsScreen({
         <div id="cb-data-heading" className="cb-section-label">
           {t.data}
         </div>
-        <div className="cb-transfer-grid">
-          <div className="cb-transfer-card">
-            <div className="cb-transfer-heading">JSON</div>
-            <div className="cb-transfer-actions">
-              <button type="button" className="cb-btn-outline hover-lift" onClick={onExportJson}>
-                {t.exportJson}
-              </button>
-              <label className="cb-btn-outline cb-btn-dashed hover-lift">
-                {t.importJson}
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={onImportJsonFile}
-                  style={{ display: 'none' }}
-                />
-              </label>
-            </div>
-          </div>
-          <div className="cb-transfer-card">
-            <div className="cb-transfer-heading">CSV</div>
-            <div className="cb-transfer-actions">
-              <button type="button" className="cb-btn-outline hover-lift" onClick={onExportCsv}>
-                {t.exportCsv}
-              </button>
-              <label className="cb-btn-outline cb-btn-dashed hover-lift">
-                {t.importCsv}
-                <input type="file" accept="text/csv,.csv" onChange={onImportCsvFile} style={{ display: 'none' }} />
-              </label>
-            </div>
+        <div className="cb-backup-block">
+          <div className="cb-transfer-heading">{t.fullBackup}</div>
+          <p>{t.backupDescription}</p>
+          <div className="cb-backup-actions">
+            <button type="button" className="cb-btn-outline hover-lift" onClick={onExportBackup}>
+              {t.exportBackup}
+            </button>
+            <label className="cb-btn-outline cb-btn-dashed hover-lift">
+              {t.restoreBackup}
+              <input
+                type="file"
+                aria-label={t.restoreBackup}
+                accept=".json,application/json"
+                onChange={onRestoreBackupFile}
+                style={{ display: 'none' }}
+              />
+            </label>
           </div>
         </div>
+        <div className="cb-transfer-heading">CSV</div>
+        <div className="cb-backup-actions">
+          <button type="button" className="cb-btn-outline hover-lift" onClick={onExportCsv}>
+            {t.exportCsv}
+          </button>
+          <label className="cb-btn-outline cb-btn-dashed hover-lift">
+            {t.importCsv}
+            <input type="file" accept="text/csv,.csv" onChange={onImportCsvFile} style={{ display: 'none' }} />
+          </label>
+        </div>
+        <label className="cb-legacy-import">
+          {t.importJson}
+          <input
+            type="file"
+            aria-label={t.importJson}
+            accept="application/json,.json"
+            onChange={onImportJsonFile}
+            style={{ display: 'none' }}
+          />
+        </label>
       </section>
 
       <div className="cb-btn-solid hover-lift press-96" onClick={onDone} style={{ marginBottom: 12 }}>

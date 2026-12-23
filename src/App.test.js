@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import App from './App.jsx';
 import { parseJsonImport } from './importExport/json.js';
+import { buildFullBackup } from './importExport/backup.js';
 import { buildViewData } from './selectors/getViewData.js';
 import { normalizePersistedState } from './persistence/localState.js';
 import { UI_TEXT } from './data/i18n.js';
@@ -540,4 +541,86 @@ it('preserves a custom rate when its input is blurred without editing', async ()
   expect(app.state.rates).toBe(rates);
   expect(app.state.rateInputs.EUR).toBe(String(1 / rates.EUR));
   vi.restoreAllMocks();
+});
+
+describe('Undo deletion', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('restores only the deleted record at its original position, preserving intervening edits', () => {
+    vi.useFakeTimers();
+    const first = { id: 'first', amount: 1 };
+    const deleted = { id: 'deleted', amount: 2, recurrence: { seriesId: 'series' } };
+    const last = { id: 'last', amount: 3 };
+    const app = submissionApp({ expenses: [first, deleted, last], deleteModalId: deleted.id });
+    app.confirmDeleteModal();
+    expect(app.state.expenses).toEqual([first, last]);
+    app.state.expenses = [{ ...first, amount: 5 }, last];
+    app.undoDelete();
+    expect(app.state.expenses).toEqual([{ ...first, amount: 5 }, deleted, last]);
+    expect(app.state.deletedEntry).toBeNull();
+  });
+
+  it('expires the undo action after ten seconds', () => {
+    vi.useFakeTimers();
+    const app = submissionApp({ expenses: [{ id: 'deleted', amount: 2 }], deleteModalId: 'deleted' });
+    app.confirmDeleteModal();
+    vi.advanceTimersByTime(10000);
+    app.undoDelete();
+    expect(app.state.expenses).toEqual([]);
+    expect(app.state.deletedEntry).toBeNull();
+  });
+});
+
+describe('App full backup restore', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('replaces data and settings after confirmation, with new rate inputs and no stale filters or undo', async () => {
+    const app = submissionApp({
+      expenses: [{ id: 'old', amount: 10, date: '2026-12-23', categoryId: 'food', note: '' }],
+      categoryFilterId: 'food',
+      deletedEntry: { entry: { id: 'deleted' }, index: 0 },
+      periodOffset: -2,
+      searchOpen: true,
+      searchQuery: 'old'
+    });
+    const restored = {
+      ...persistence.pickPersistedState(app.state),
+      expenses: [{ id: 'restored', amount: 23.45, date: '2026-12-21', categoryId: 'food', note: 'Restored' }],
+      language: 'sr',
+      currency: 'EUR',
+      rates: { ...persistence.DEFAULT_RATES, EUR: 1 / 121.2345 },
+      period: 'year'
+    };
+    const confirm = vi.fn().mockReturnValue(true);
+    vi.stubGlobal('window', { confirm });
+    app.readFileText = vi.fn().mockResolvedValue(buildFullBackup(restored));
+    await app.onRestoreBackupFile({ target: { files: [{ size: 10 }], value: 'backup' } });
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(persistence.pickPersistedState(app.state)).toEqual(restored);
+    expect(app.state).toMatchObject({
+      deletedEntry: null,
+      categoryFilterId: null,
+      searchQuery: '',
+      searchOpen: false,
+      periodOffset: 0,
+      screen: 'settings',
+      showAdd: false,
+      rateInputs: { EUR: String(1 / restored.rates.EUR) }
+    });
+    expect(app._saveSuccessMessage).toBe(UI_TEXT.sr.backupRestored);
+  });
+
+  it('keeps the current data intact when restore is canceled or invalid', async () => {
+    const app = submissionApp();
+    const original = app.state;
+    const confirm = vi.fn().mockReturnValue(false);
+    vi.stubGlobal('window', { confirm });
+    app.readFileText = vi.fn().mockResolvedValueOnce(buildFullBackup(original)).mockResolvedValueOnce('{}');
+    await app.onRestoreBackupFile({ target: { files: [{}] } });
+    expect(app.state).toBe(original);
+    await app.onRestoreBackupFile({ target: { files: [{}] } });
+    expect(app.state).toBe(original);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(app.showToast).toHaveBeenCalledWith(UI_TEXT.en.backupInvalid, 'error');
+  });
 });

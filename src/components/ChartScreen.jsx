@@ -1,6 +1,6 @@
 import { CurrencyBadge } from './CurrencyBadge.jsx';
 
-export function ChartScreen({ anim, v, t }) {
+export function ChartScreen({ anim, v, t, onOpenTrends }) {
   const selected = v.pieSegments.find((segment) => segment.selected);
   return (
     <div className="cb-chart-screen" style={{ animation: anim }}>
@@ -53,11 +53,36 @@ export function ChartScreen({ anim, v, t }) {
           </div>
         </div>
       </div>
-      {selected && (
-        <button type="button" className="cb-btn-outline cb-chart-action" onClick={selected.onViewEntries}>
-          {t.viewCategoryEntries}
+      <div className="cb-chart-actions">
+        <button type="button" className="cb-chart-action cb-trends-launch" onClick={onOpenTrends}>
+          <span className="cb-trends-launch-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+              <path
+                d="M3 15.5h14M4.5 12v2M8 9v5M11.5 11v3M15 5.5V14"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <path
+                d="m4 8 4-3 4 1 4-4"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+          <span>{t.spendingTrends}</span>
+          <span className="cb-trends-launch-arrow" aria-hidden="true">
+            ›
+          </span>
         </button>
-      )}
+        {selected && (
+          <button type="button" className="cb-btn-outline cb-chart-action" onClick={selected.onViewEntries}>
+            {t.viewCategoryEntries}
+          </button>
+        )}
+      </div>
       <div className="cb-chart-list">
         {!v.hasEntries && <div className="cb-empty cb-chart-empty">{t.nothingToChart}</div>}
         {v.pieSegments.map((seg) => (

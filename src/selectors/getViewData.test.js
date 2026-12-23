@@ -294,3 +294,19 @@ describe('ledger recurrence view data', () => {
     expect(view.groupedList[0].rows[0]).toMatchObject({ isRecurring: true, recurrenceLabel: 'Repeats monthly' });
   });
 });
+
+describe('archived category picker', () => {
+  it('shows an archived category only while editing an entry originally in it', () => {
+    const app = realApp();
+    app.state.categories = app.state.categories.map((category) =>
+      category.id === 'food' ? { ...category, archived: true } : category
+    );
+    app.state.showAdd = true;
+    app.state.addCategoryId = 'constructor';
+    expect(app.getViewData(true).categoriesForPicker.map((category) => category.id)).toEqual(['constructor']);
+    app.state.editingId = 'a';
+    expect(app.getViewData(true).categoriesForPicker.map((category) => category.id)).toEqual(['food', 'constructor']);
+    app.state.editingId = 'b';
+    expect(app.getViewData(true).categoriesForPicker.map((category) => category.id)).toEqual(['constructor']);
+  });
+});

@@ -54,8 +54,11 @@ function normalizeCategoryRecords(raw) {
     result.push({
       id,
       name,
-      color: hex && hex !== POISONED_FALLBACK_COLOR ? hex : hashCatColor(name),
-      favorite: c.favorite === true
+      color: hex && (hex !== POISONED_FALLBACK_COLOR || c.customColor === true) ? hex : hashCatColor(name),
+      favorite: c.favorite === true,
+      ...(c.archived === true ? { archived: true } : {}),
+      ...(c.customName === true ? { customName: true } : {}),
+      ...(hex && c.customColor === true ? { customColor: true } : {})
     });
   });
   return result;

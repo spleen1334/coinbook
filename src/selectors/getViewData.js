@@ -108,6 +108,7 @@ const VIEW_STATE_KEYS = [
   'hoverCatId',
   'lastAddedId',
   'addCategoryId',
+  'editingId',
   'deleteModalId',
   'lastAction',
   'swipeDir'
@@ -152,7 +153,9 @@ export function createViewDataSelector() {
     picker: memoizeBuilder(directBuilders.picker, (app) => [
       app.state.categories,
       app.state.language,
-      app.state.addCategoryId
+      app.state.addCategoryId,
+      app.state.editingId,
+      app.state.expenses
     ]),
     settings: memoizeBuilder(directBuilders.settings, (app) => [
       app.state.language,

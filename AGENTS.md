@@ -31,7 +31,7 @@
 - `src/selectors/`: pure derived view-model builders consumed by `App.jsx`.
 - `src/data/`: static category definitions, translations, swatches, seed data.
 - `src/persistence/`: IndexedDB-first state load/save helpers with localStorage fallback and migration.
-- `src/importExport/`: JSON/CSV import-export and category merge helpers.
+- `src/importExport/`: Full backup and restore, legacy JSON import, CSV import/export, and category merge helpers.
 - `src/utils/`: pure helpers for dates, money formatting, CSV parsing/escaping, downloads, and coin styling.
 - `src/App.css` and `src/styles/`: ordered stylesheet imports, global styles, responsive layout, animations.
 - `src/domain/` and `src/hooks/`: pure expense operations and transient expense-sheet viewport behavior.
@@ -41,11 +41,11 @@
 ## Important invariants
 
 - Local persistence key is `coinbook_v1_state`.
-- Persisted local state includes settings; JSON export includes only `{ categories, expenses }`.
+- Persisted local state and versioned full backups include settings, categories, and expenses. Legacy JSON import accepts `{ categories, expenses }`; standalone JSON export has been retired.
 - CSV columns are `date,category,amount,note`.
 - Imported expenses are prepended to existing expenses; imported categories are merged by name.
 - Category ids, currency/rate handling, language keys, and number-format settings are user data compatibility points.
-- Categories carry a `favorite` boolean. JSON export/import preserves it; CSV does not (CSV has no favorite column, so categories created via CSV import are always non-favorite, and importing never clears an existing category's favorite flag).
+- Categories carry a `favorite` boolean. Full backups and legacy JSON import preserve it; CSV does not (CSV has no favorite column, so categories created via CSV import are always non-favorite, and importing never clears an existing category's favorite flag).
 
 ## PWA and base-path caveats
 

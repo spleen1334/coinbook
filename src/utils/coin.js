@@ -41,3 +41,33 @@ export function coinFace(color) {
     color
   );
 }
+
+// Native color inputs use six-digit hex. Convert the stored auto-color to the
+// equivalent RGB shade so saving a rename keeps that color.
+export function categoryColorHex(color) {
+  if (/^#[0-9a-f]{6}$/i.test(color)) return color.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(color)) {
+    return (
+      '#' +
+      color
+        .slice(1)
+        .split('')
+        .map((digit) => digit.repeat(2))
+        .join('')
+        .toLowerCase()
+    );
+  }
+  const hsl = /^hsla?\(\s*(\d{1,3})\s*,\s*(\d{1,3})%\s*,\s*(\d{1,3})%/.exec(color);
+  if (!hsl) return '#8a7355';
+  const hue = Number(hsl[1]);
+  const saturation = Math.min(100, Number(hsl[2])) / 100;
+  const lightness = Math.min(100, Number(hsl[3])) / 100;
+  const amplitude = saturation * Math.min(lightness, 1 - lightness);
+  const channel = (offset) => {
+    const k = (offset + hue / 30) % 12;
+    return Math.round(255 * (lightness - amplitude * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return '#' + channel(0) + channel(8) + channel(4);
+}

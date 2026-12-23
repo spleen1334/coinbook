@@ -2,10 +2,6 @@ import { mergeImportedCategories } from './categoryMerge.js';
 import { ImportError, normalizeCategoryName, normalizeNote, validateImportedExpense } from '../utils/validate.js';
 import { normalizeRecurrence } from '../utils/recurrence.js';
 
-export function buildJsonExport(categories, expenses) {
-  return JSON.stringify({ categories, expenses }, null, 2);
-}
-
 export function parseJsonImport(text, currentCategories) {
   let data;
   try {

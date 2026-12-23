@@ -4,12 +4,22 @@ import { DEMO_EXPENSES } from './data/demoExpenses.js';
 import { MONTHS, MONTHS_BY_LANGUAGE, UI_TEXT } from './data/i18n.js';
 import { LedgerScreen } from './components/LedgerScreen.jsx';
 import { ChartScreen } from './components/ChartScreen.jsx';
+import { TrendsScreen } from './components/TrendsScreen.jsx';
 import { ChartPeriodControls } from './components/ChartPeriodControls.jsx';
 import { SettingsScreen } from './components/SettingsScreen.jsx';
+import { CategoryManagement } from './components/CategoryManagement.jsx';
 import { AddSheet } from './components/AddSheet.jsx';
 import { isoOf } from './utils/date.js';
 import { getDefaultRecurrenceEnd } from './utils/recurrence.js';
 import { buildExpenseEntries, validateExpenseSubmission } from './domain/expenseSubmission.js';
+import {
+  canUseCategory,
+  defaultCategoryId,
+  editCategory,
+  findCategoryByName,
+  mergeCategories,
+  setCategoryArchived
+} from './domain/categoryManagement.js';
 import { ImportError, normalizeCategoryName } from './utils/validate.js';
 import { getRange as getRange$, getPeriodLabel as getPeriodLabel$ } from './utils/period.js';
 import {
@@ -38,8 +48,9 @@ import { AppFooter } from './components/AppFooter.jsx';
 import { DeleteModal } from './components/DeleteModal.jsx';
 import { DeleteAllModal } from './components/DeleteAllModal.jsx';
 import { SearchPopup } from './components/SearchPopup.jsx';
-import { buildJsonExport, parseJsonImport } from './importExport/json.js';
+import { parseJsonImport } from './importExport/json.js';
 import { buildCsvExport, parseCsvImport } from './importExport/csv.js';
+import { buildFullBackup, parseFullBackup } from './importExport/backup.js';
 
 function today() {
   return new Date();
@@ -84,6 +95,7 @@ export default class App extends React.Component {
       searchQuery: '',
       showAdd: false,
       deleteModalId: null,
+      deletedEntry: null,
       lastAddedId: null,
       editingId: null,
       addAmount: '',
@@ -154,6 +166,7 @@ export default class App extends React.Component {
     if (this._splashFadeTimer) clearTimeout(this._splashFadeTimer);
     if (this._splashTimer) clearTimeout(this._splashTimer);
     if (this._toastTimer) clearTimeout(this._toastTimer);
+    clearTimeout(this._undoTimer);
     this._totalAnimator.cancel();
     if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
     if (this._beforeInstallPromptHandler) {
@@ -383,6 +396,7 @@ export default class App extends React.Component {
       lastAction: 'toGraph',
       swipeTick: (s.swipeTick || 0) + 1
     }));
+  goTrends = () => this.setState({ screen: 'trends', searchOpen: false, searchQuery: '', hoverCatId: null });
   openCategoryEntries = (categoryFilterId) =>
     this.setState((s) => ({
       screen: 'home',
@@ -400,6 +414,25 @@ export default class App extends React.Component {
       searchQuery: '',
       hoverCatId: null
     }));
+  goCategoryManagement = () =>
+    this.setState({ screen: 'categories', searchOpen: false, searchQuery: '', hoverCatId: null });
+  backToSettings = () => this.setState({ screen: 'settings' });
+  saveCategory = (id, name, color) => {
+    const update = editCategory(this.state, id, name, color);
+    if (update.error) return update.error;
+    this._saveSuccessMessage = this.getText().categorySaved;
+    this.setState(update);
+  };
+  archiveCategory = (id, archived) => {
+    this._saveSuccessMessage = this.getText().categorySaved;
+    this.setState((s) => setCategoryArchived(s, id, archived));
+  };
+  mergeCategory = (sourceId, targetId) => {
+    const update = mergeCategories(this.state, sourceId, targetId);
+    if (update.error) return update.error;
+    this._saveSuccessMessage = this.getText().categoryMerged;
+    this.setState(update);
+  };
   setListGrouping = (mode) =>
     this.setState((s) => ({
       listGrouping: mode,
@@ -479,16 +512,70 @@ export default class App extends React.Component {
 
   // ---------- import / export ----------
 
-  exportJson = () => {
-    downloadFile(
-      buildJsonExport(this.state.categories, this.state.expenses),
-      'coinbook-export.json',
-      'application/json'
-    );
-  };
   exportCsv = () => {
     downloadFile(buildCsvExport(this.state.categories, this.state.expenses), 'coinbook-export.csv', 'text/csv');
   };
+  exportFullBackup = () => {
+    downloadFile(buildFullBackup(this.state), `coinbook-backup-${isoOf(today())}.json`, 'application/json');
+  };
+
+  onRestoreBackupFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024 && !window.confirm(this.getText().importLargeConfirm)) return;
+    let text;
+    try {
+      text = await this.readFileText(file);
+    } catch {
+      this.showToast(this.getText().importReadFailed, 'error');
+      return;
+    }
+    let restored;
+    try {
+      restored = parseFullBackup(text);
+    } catch {
+      this.showToast(this.getText().backupInvalid, 'error');
+      return;
+    }
+    const confirmation = this.getText()
+      .restoreConfirm.replace('{expenses}', restored.expenses.length)
+      .replace('{categories}', restored.categories.length);
+    if (!window.confirm(confirmation)) return;
+    if (this.state.persistenceConflict) {
+      this.showToast(this.getText().saveConflictWarning, 'error');
+      return;
+    }
+    clearTimeout(this._undoTimer);
+    clearTimeout(this._sheetCloseTimer);
+    this.requestExpenseTotalReplay();
+    this._saveSuccessMessage = UI_TEXT[restored.language].backupRestored;
+    this.setState({
+      ...restored,
+      rateInputs: Object.fromEntries(
+        ['USD', 'EUR', 'RUB', 'CNY'].map((code) => [code, String(1 / restored.rates[code])])
+      ),
+      periodOffset: 0,
+      screen: 'settings',
+      hoverCatId: null,
+      categoryFilterId: null,
+      searchOpen: false,
+      searchQuery: '',
+      showAdd: false,
+      sheetClosing: false,
+      editingId: null,
+      addingCategory: false,
+      categoryPickerOpen: false,
+      categoryPickerQuery: '',
+      noteSuggestionsOpen: false,
+      deleteModalId: null,
+      deleteAllOpen: false,
+      deleteAllText: '',
+      deletedEntry: null,
+      lastAddedId: null
+    });
+  };
+
   readFileText(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -534,7 +621,7 @@ export default class App extends React.Component {
       addRecurring: false,
       addRecurrenceFrequency: 'monthly',
       addRecurrenceEnd: '',
-      addCategoryId: this.state.categoryFilterId || 'food',
+      addCategoryId: defaultCategoryId(this.state.categories, this.state.categoryFilterId),
       addNote: '',
       addingCategory: false,
       categoryPickerOpen: false,
@@ -604,9 +691,12 @@ export default class App extends React.Component {
   confirmNewCategory = () => {
     const name = normalizeCategoryName(this.state.newCatName);
     if (!name) return;
-    const nameKey = name.toLowerCase();
-    const existing = this.state.categories.find((c) => c.name.toLowerCase() === nameKey);
+    const existing = findCategoryByName(this.state.categories, name, this.state.language);
     if (existing) {
+      if (existing.archived) {
+        this.showToast(this.getText().archivedCategoryExists, 'error');
+        return;
+      }
       this.setState({ addCategoryId: existing.id, addingCategory: false, newCatName: '', categoryPickerQuery: '' });
       this.showToast(UI_TEXT[this.state.language]?.categoryExistsToast || 'Category already exists');
       return;
@@ -632,6 +722,10 @@ export default class App extends React.Component {
     const submission = validateExpenseSubmission(this.state);
     if (submission.error) {
       this.showToast(text[submission.error], 'error');
+      return;
+    }
+    if (!canUseCategory(this.state)) {
+      this.showToast(text.chooseCategory, 'error');
       return;
     }
     const { date, amt, note } = submission;
@@ -669,7 +763,30 @@ export default class App extends React.Component {
   cancelDeleteModal = () => this.setState({ deleteModalId: null });
   confirmDeleteModal = () => {
     this.requestExpenseTotalReplay();
-    this.setState((s) => ({ expenses: s.expenses.filter((e) => e.id !== s.deleteModalId), deleteModalId: null }));
+    clearTimeout(this._undoTimer);
+    this.setState((s) => {
+      const index = s.expenses.findIndex((e) => e.id === s.deleteModalId);
+      if (index < 0) return { deleteModalId: null };
+      return {
+        expenses: s.expenses.filter((e) => e.id !== s.deleteModalId),
+        deletedEntry: { entry: s.expenses[index], index },
+        deleteModalId: null
+      };
+    });
+    this._undoTimer = setTimeout(() => this.setState({ deletedEntry: null }), 10000);
+  };
+
+  undoDelete = () => {
+    clearTimeout(this._undoTimer);
+    this.requestExpenseTotalReplay();
+    this.setState((s) => {
+      if (!s.deletedEntry) return null;
+      const { entry, index } = s.deletedEntry;
+      if (s.expenses.some((e) => e.id === entry.id)) return { deletedEntry: null };
+      const expenses = [...s.expenses];
+      expenses.splice(index, 0, entry);
+      return { expenses, deletedEntry: null };
+    });
   };
 
   openDeleteAll = () => this.setState({ deleteAllOpen: true, deleteAllText: '' });
@@ -680,6 +797,7 @@ export default class App extends React.Component {
     this.requestExpenseTotalReplay();
     this.setState({
       expenses: [],
+      deletedEntry: null,
       categories: buildSeedCategories(),
       categoryFilterId: null,
       hoverCatId: null,
@@ -750,8 +868,10 @@ export default class App extends React.Component {
           ? t.recurrenceTooLargeToast
           : '';
     const isSettings = s.screen === 'settings';
+    const isCategoryManagement = s.screen === 'categories';
     const isHome = s.screen === 'home';
     const isGraph = s.screen === 'graph';
+    const isTrends = s.screen === 'trends';
     const ledgerModalOpen = s.showAdd || !!s.deleteModalId;
 
     return (
@@ -769,13 +889,13 @@ export default class App extends React.Component {
                 <button type="button" className="cb-btn-outline" onClick={this.saveCurrentState}>
                   {t.retrySave}
                 </button>
-                <button type="button" className="cb-btn-outline" onClick={this.exportJson}>
-                  {t.exportJson}
+                <button type="button" className="cb-btn-outline" onClick={this.exportFullBackup}>
+                  {t.exportBackup}
                 </button>
               </div>
             )}
 
-            {s.searchOpen && !isSettings && <SearchPopup app={this} s={s} v={v} t={t} />}
+            {s.searchOpen && (isHome || isGraph) && <SearchPopup app={this} s={s} v={v} t={t} />}
             {s.categoryFilterId && isHome && (
               <div className="cb-category-filter">
                 <span>
@@ -810,12 +930,26 @@ export default class App extends React.Component {
                   onRateBlur={this.finishRateEditing}
                   canInstallApp={s.canInstallApp}
                   onInstallApp={this.installApp}
-                  onExportJson={this.exportJson}
                   onExportCsv={this.exportCsv}
+                  onExportBackup={this.exportFullBackup}
+                  onRestoreBackupFile={this.onRestoreBackupFile}
                   onImportJsonFile={this.onImportJsonFile}
                   onImportCsvFile={this.onImportCsvFile}
                   onDone={this.goHome}
                   onOpenDeleteAll={this.openDeleteAll}
+                  onManageCategories={this.goCategoryManagement}
+                />
+              )}
+              {isCategoryManagement && (
+                <CategoryManagement
+                  categories={s.categories}
+                  expenses={s.expenses}
+                  t={t}
+                  labelFor={(category) => this.catLabel(category)}
+                  onSave={this.saveCategory}
+                  onArchive={this.archiveCategory}
+                  onMerge={this.mergeCategory}
+                  onBack={this.backToSettings}
                 />
               )}
               {isHome && (
@@ -830,11 +964,32 @@ export default class App extends React.Component {
               {isGraph && (
                 <>
                   <ChartPeriodControls app={this} t={t} hidden={s.searchOpen || v.isSearching} />
-                  <ChartScreen key={s.swipeTick} anim={v.contentAnim} v={v} t={t} />
+                  <ChartScreen key={s.swipeTick} anim={v.contentAnim} v={v} t={t} onOpenTrends={this.goTrends} />
                 </>
+              )}
+              {isTrends && (
+                <TrendsScreen
+                  t={t}
+                  expenses={s.expenses}
+                  categories={s.categories}
+                  language={s.language}
+                  currency={s.currency}
+                  rates={s.rates}
+                  numberFormat={s.numberFormat}
+                  initialMonth={s.period === 'month' ? this.getRange()[0].slice(0, 7) : undefined}
+                  onBack={this.goGraph}
+                />
               )}
             </div>
 
+            {s.deletedEntry && (
+              <div className="cb-undo-banner">
+                <span role="status">{t.entryDeleted}</span>
+                <button type="button" onClick={this.undoDelete}>
+                  {t.undoDelete}
+                </button>
+              </div>
+            )}
             {/* ===== FIXED FOOTER ===== */}
             <AppFooter app={this} s={s} t={t} addButtonRef={this.addButtonRef} />
           </div>

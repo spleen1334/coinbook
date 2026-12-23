@@ -2,6 +2,43 @@
 
 All notable changes to this project are documented here.
 
+## [1.7.0] - 2026-12-23
+
+### Added
+
+- Open Spending Trends from Chart for month-on-month and year-on-year comparisons, six-month and grouped annual charts, percentage changes, and searchable category filters with dual-bar category comparisons.
+
+### Changed
+
+- Extend phone browser smoke checks to cover undo, full backup and restore, category management, and spending trends.
+
+## [1.6.0] - 2026-12-23
+
+### Added
+
+- Manage categories from Settings with rename, custom colors, merge, archive, and unarchive. Archived categories retain their historical expenses.
+
+### Changed
+
+- Preserve category management metadata in local storage, full backups, and legacy JSON imports.
+
+## [1.5.0] - 2026-12-23
+
+### Added
+
+- Create and restore a versioned full backup of the ledger, categories, and application settings, with validation and confirmation before replacement.
+
+### Changed
+
+- Replace standalone JSON export with full backup creation. Legacy JSON imports and CSV import/export remain available.
+- Keep full backups available during save failures.
+
+## [1.4.0] - 2026-12-23
+
+### Added
+
+- Undo the latest expense deletion within ten seconds, preserving its original ID and recurrence details.
+
 ## [1.3.6] - 2026-12-23
 
 ### Fixed

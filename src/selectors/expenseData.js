@@ -5,7 +5,7 @@ import { fuzzyMatch } from '../utils/search.js';
 
 export function categoryLabel(cat, language) {
   const names = CATEGORY_NAMES_BY_LANGUAGE[language] || CATEGORY_NAMES_BY_LANGUAGE.en;
-  return Object.hasOwn(names, cat.id) ? names[cat.id] : cat.name;
+  return Object.hasOwn(names, cat.id) && cat.customName !== true ? names[cat.id] : cat.name;
 }
 
 export function selectExpenseData(expenses, categories, language, query, start, end, categoryFilterId = null) {
