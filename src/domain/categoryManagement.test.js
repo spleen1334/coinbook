@@ -8,7 +8,7 @@ import {
 } from './categoryManagement.js';
 import { categoryLabel } from '../selectors/expenseData.js';
 import { normalizePersistedState } from '../persistence/localState.js';
-import { buildJsonExport, parseJsonImport } from '../importExport/json.js';
+import { parseJsonImport } from '../importExport/json.js';
 
 const categories = [
   { id: 'food', name: 'Food', color: '#123456', favorite: true },
@@ -53,7 +53,7 @@ describe('category management', () => {
     for (const language of ['en', 'sr', 'ru'])
       expect(categoryLabel(restored.categories[0], language)).toBe('Groceries');
     expect(restored.expenses).toEqual(expenses);
-    const json = buildJsonExport(restored.categories, restored.expenses);
+    const json = JSON.stringify({ categories: restored.categories, expenses: restored.expenses });
     expect(parseJsonImport(json, []).categories).toEqual(restored.categories);
   });
 
@@ -84,10 +84,10 @@ describe('category management', () => {
   });
 
   it('preserves local archival status on name-based JSON imports', () => {
-    const json = buildJsonExport(
-      categories.map((category) => ({ ...category, archived: true })),
+    const json = JSON.stringify({
+      categories: categories.map((category) => ({ ...category, archived: true })),
       expenses
-    );
+    });
     expect(parseJsonImport(json, categories).categories).toEqual(categories);
   });
 });

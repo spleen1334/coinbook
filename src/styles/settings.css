@@ -100,12 +100,6 @@
   font-weight: 700;
   color: #8a7355;
 }
-.cb-transfer-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 22px;
-}
 .cb-data-section {
   margin-bottom: 22px;
   padding: 10px;
@@ -116,16 +110,6 @@
 .cb-data-section .cb-section-label {
   margin-bottom: 9px;
 }
-.cb-data-section .cb-transfer-grid {
-  margin-bottom: 0;
-}
-.cb-transfer-card {
-  min-width: 0;
-}
-.cb-transfer-card + .cb-transfer-card {
-  border-left: 1px dashed #c9b98f;
-  padding-left: 8px;
-}
 .cb-transfer-heading {
   margin-bottom: 7px;
   color: #8a7355;
@@ -133,12 +117,18 @@
   font-weight: 700;
   letter-spacing: 1.5px;
 }
-.cb-transfer-actions {
+.cb-legacy-import {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 5px;
+  color: #6f5432;
+  text-decoration: underline;
+  font-size: 12px;
+  cursor: pointer;
 }
-.cb-transfer-actions .cb-btn-outline {
+.cb-btn-outline {
   min-height: 40px;
   display: flex;
   align-items: center;

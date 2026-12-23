@@ -114,14 +114,16 @@ async function checkPhone(url, viewport) {
     await page.locator('.cb-sheet').waitFor({ state: 'hidden' });
 
     await page.getByRole('button', { name: 'Settings', exact: true }).tap();
-    const [backup] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Export JSON', exact: true }).click()
-    ]);
-    const backupPath = await backup.path();
-    const data = JSON.parse(await readFile(backupPath, 'utf8'));
-    assert.ok(data.expenses.some((expense) => expense.note === note && expense.amount === 43.25));
-    await page.locator('input[accept="application/json,.json"]').setInputFiles(backupPath);
+    assert.equal(await page.getByRole('button', { name: 'Export JSON', exact: true }).count(), 0);
+    const legacyJson = {
+      categories: [{ id: 'food', name: 'Food', color: '#123456', favorite: false }],
+      expenses: [{ id: 'old-entry', categoryId: 'food', date: start, amount: 43.25, note }]
+    };
+    await page.locator('input[aria-label="Import old JSON"]').setInputFiles({
+      name: 'coinbook-export.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(legacyJson))
+    });
     await page.getByRole('button', { name: 'Ledger', exact: true }).tap();
     await page.getByRole('button', { name: 'Search', exact: true }).tap();
     await page.getByRole('searchbox', { name: 'Search expenses' }).fill(note);

@@ -48,7 +48,7 @@ import { AppFooter } from './components/AppFooter.jsx';
 import { DeleteModal } from './components/DeleteModal.jsx';
 import { DeleteAllModal } from './components/DeleteAllModal.jsx';
 import { SearchPopup } from './components/SearchPopup.jsx';
-import { buildJsonExport, parseJsonImport } from './importExport/json.js';
+import { parseJsonImport } from './importExport/json.js';
 import { buildCsvExport, parseCsvImport } from './importExport/csv.js';
 import { buildFullBackup, parseFullBackup } from './importExport/backup.js';
 
@@ -512,13 +512,6 @@ export default class App extends React.Component {
 
   // ---------- import / export ----------
 
-  exportJson = () => {
-    downloadFile(
-      buildJsonExport(this.state.categories, this.state.expenses),
-      'coinbook-export.json',
-      'application/json'
-    );
-  };
   exportCsv = () => {
     downloadFile(buildCsvExport(this.state.categories, this.state.expenses), 'coinbook-export.csv', 'text/csv');
   };
@@ -937,7 +930,6 @@ export default class App extends React.Component {
                   onRateBlur={this.finishRateEditing}
                   canInstallApp={s.canInstallApp}
                   onInstallApp={this.installApp}
-                  onExportJson={this.exportJson}
                   onExportCsv={this.exportCsv}
                   onExportBackup={this.exportFullBackup}
                   onRestoreBackupFile={this.onRestoreBackupFile}

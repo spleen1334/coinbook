@@ -248,9 +248,8 @@ export const UI_TEXT = {
     restoreConfirm:
       'Restore {expenses} expenses and {categories} categories? This replaces all current expenses, categories and settings.',
     backupRestored: 'Backup restored',
-    exportJson: 'Export JSON',
     exportCsv: 'Export CSV',
-    importJson: 'Import JSON',
+    importJson: 'Import old JSON',
     importCsv: 'Import CSV',
     importFailed: 'Import failed',
     importReadFailed: 'Could not read the import file',
@@ -407,9 +406,8 @@ export const UI_TEXT = {
     restoreConfirm:
       'Вратити {expenses} трошкова и {categories} категорија? Ово замењује све тренутне трошкове, категорије и подешавања.',
     backupRestored: 'Резервна копија враћена',
-    exportJson: 'Извези JSON',
     exportCsv: 'Извези CSV',
-    importJson: 'Увези JSON',
+    importJson: 'Увези стари JSON',
     importCsv: 'Увези CSV',
     importFailed: 'Увоз није успео',
     importReadFailed: 'Није могуће прочитати датотеку за увоз',
@@ -569,9 +567,8 @@ export const UI_TEXT = {
     restoreConfirm:
       'Восстановить расходы ({expenses}) и категории ({categories})? Текущие расходы, категории и настройки будут заменены.',
     backupRestored: 'Резервная копия восстановлена',
-    exportJson: 'Экспорт JSON',
     exportCsv: 'Экспорт CSV',
-    importJson: 'Импорт JSON',
+    importJson: 'Импорт старого JSON',
     importCsv: 'Импорт CSV',
     importFailed: 'Не удалось выполнить импорт',
     importReadFailed: 'Не удалось прочитать файл для импорта',

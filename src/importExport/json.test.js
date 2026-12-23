@@ -1,21 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { buildJsonExport, parseJsonImport } from './json.js';
+import { parseJsonImport } from './json.js';
 import { hashCatColor } from '../utils/coin.js';
 
 const categories = [
   { id: 'food', name: 'Food', color: '#8a5a3b' },
   { id: 'other', name: 'Other', color: '#888888' }
 ];
-
-describe('buildJsonExport', () => {
-  it('serializes categories and expenses as pretty JSON', () => {
-    const json = buildJsonExport(categories, [{ id: 'e1', amount: 1, date: '2026-07-01', categoryId: 'food' }]);
-    expect(JSON.parse(json)).toEqual({
-      categories,
-      expenses: [{ id: 'e1', amount: 1, date: '2026-07-01', categoryId: 'food' }]
-    });
-  });
-});
 
 describe('parseJsonImport', () => {
   it('parses valid expenses', () => {
@@ -93,9 +83,9 @@ describe('parseJsonImport', () => {
     expect(merged.find((c) => c.name === 'Sketchy').color).toBe(hashCatColor('Sketchy'));
   });
 
-  it('preserves favorite through an export/import round trip', () => {
+  it('preserves favorites when importing a legacy JSON export', () => {
     const favCategories = [{ id: 'food', name: 'Food', color: '#8a5a3b', favorite: true }];
-    const json = buildJsonExport(favCategories, []);
+    const json = JSON.stringify({ categories: favCategories, expenses: [] });
     const existing = [{ id: 'food', name: 'Food', favorite: false }];
     const { categories: merged } = parseJsonImport(json, existing);
     expect(merged.find((c) => c.name === 'Food').favorite).toBe(true);

@@ -1,6 +1,6 @@
 # Coin Book — Expense Ledger (React + PWA)
 
-A ledger-styled expense tracker with multi-currency support, EN/SR/RU UI text, day/week/month/year views, a category donut chart, CSV/JSON import-export, and configurable number formatting. Data stays in the browser (IndexedDB, with a `localStorage` fallback/migration path).
+A ledger-styled expense tracker with multi-currency support, EN/SR/RU UI text, day/week/month/year views, a category donut chart, CSV import/export, legacy JSON import, full backup and restore, and configurable number formatting. Data stays in the browser (IndexedDB, with a `localStorage` fallback/migration path).
 
 The app is a Vite + React Progressive Web App using `vite-plugin-pwa`. It can be built as a static site and installed from HTTPS or localhost.
 
@@ -59,7 +59,7 @@ coinbook-pwa/
     hooks/                 Transient sheet viewport behavior
     data/                  Static categories, translations, seed entries
     persistence/            IndexedDB/localStorage load/save + validation of stored records
-    importExport/           JSON/CSV import-export and category merge helpers
+    importExport/           Backup, legacy JSON and CSV transfer helpers
     utils/                  Shared helpers: dates, money, CSV, downloads, category colors, input validation
     **/*.test.js             Vitest unit tests, co-located with the modules they cover
   docs/deployment.md      GitHub Pages and PWA deployment notes
@@ -69,15 +69,15 @@ coinbook-pwa/
 
 ## Data and storage
 
-- Saves try IndexedDB first, with a `localStorage` fallback under the same `coinbook_v1_state` key when the browser can safely coordinate writes across tabs. On load, a fallback takes precedence when it descends from the current IndexedDB snapshot or both copies are from an older unversioned release. The next successful IndexedDB save migrates it back; fallback cleanup happens only after the write commits. If another tab has saved newer data, the app stops saving in this tab and asks you to export unsaved changes from Settings before reloading. Other save failures keep a warning visible with retry and JSON export controls.
+- Saves try IndexedDB first, with a `localStorage` fallback under the same `coinbook_v1_state` key when the browser can safely coordinate writes across tabs. On load, a fallback takes precedence when it descends from the current IndexedDB snapshot or both copies are from an older unversioned release. The next successful IndexedDB save migrates it back; fallback cleanup happens only after the write commits. If another tab has saved newer data, the app stops saving in this tab and asks you to export unsaved changes from Settings before reloading. Other save failures keep a warning visible with retry and full backup controls.
 - If the app can't establish which saved snapshot to trust, it shows Retry instead of opening the demo ledger. It doesn't save anything until loading succeeds. Legacy partial snapshots without an expenses array open an empty ledger; demo entries appear only when storage is confirmed empty.
 - Stored state includes expenses, categories, language, currency, rates, number format, list grouping, sort directions, and selected period.
 - Add/edit submissions validate amounts, dates, recurrence settings, and the 300-character note limit before changing expenses. Amounts are rounded to two decimal places, matching reload normalization; invalid submissions keep the sheet open. Stored display settings are validated and partial number formats receive defaults.
 - Every persisted expense/category record is validated on load (`src/utils/validate.js` + `src/persistence/localState.js`): invalid dates, non-positive amounts, and unrecognized colors are dropped or self-healed rather than trusted as-is.
 - Category colors are derived deterministically from the category name (`hashCatColor` in `src/utils/coin.js`), not from array position — the same name always produces the same color, and previously auto-colored or corrupted colors self-heal on the next load.
-- JSON export intentionally includes only `{ categories, expenses }`.
+- Full backup files include expenses, categories, and application settings. Restoring a validated backup replaces current data after confirmation. Legacy JSON files with `{ categories, expenses }` remain supported as additive imports.
 - CSV import/export columns are `date,category,amount,note`.
-- JSON and CSV imports above 10 MiB require confirmation so large exported ledgers can still be restored. Recurring schedules are limited to 520 occurrences; larger schedules are rejected in full.
+- Full backup restores and JSON/CSV imports above 10 MiB require confirmation so large exported ledgers can still be restored. Recurring schedules are limited to 520 occurrences; larger schedules are rejected in full.
 - Imports require valid `YYYY-MM-DD` expense dates. CSV amounts and JSON amount strings must use digits with an optional `.` followed by fractional digits (e.g. `12.50`); surrounding whitespace is ignored. Commas, signs, and exponents are not accepted in amount strings. JSON numbers may use exponent notation. Amounts must be positive, no greater than 1 trillion, and round to at least `0.01`. An invalid expense rejects the entire file.
 
 ## Testing
@@ -88,7 +88,7 @@ coinbook-pwa/
 - Period/date range and label math (`utils/period.js`, `utils/date.js`)
 - CSV parsing and formula-injection escaping (`utils/csv.js`)
 - Category merge/dedup, including prototype-pollution and unsafe-id handling (`importExport/categoryMerge.js`)
-- Full CSV/JSON import/export round-trips (`importExport/csv.js`, `importExport/json.js`)
+- CSV transfer round-trips, legacy JSON imports, and full backup restore (`importExport/`)
 - Persisted-state normalization, including IndexedDB failure fallback to localStorage and localStorage-to-IndexedDB migration (`persistence/localState.js`)
 - App submission/reload round trips, imported category labels, and unsuccessful-save feedback (`App.test.js`)
 - Expense search, grouping/sort order, totals, and cache invalidation, including calendar rollover (`selectors/`)
