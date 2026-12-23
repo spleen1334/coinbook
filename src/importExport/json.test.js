@@ -96,8 +96,10 @@ describe('parseJsonImport', () => {
   it('preserves favorite through an export/import round trip', () => {
     const favCategories = [{ id: 'food', name: 'Food', color: '#8a5a3b', favorite: true }];
     const json = buildJsonExport(favCategories, []);
-    const { categories: merged } = parseJsonImport(json, []);
+    const existing = [{ id: 'food', name: 'Food', favorite: false }];
+    const { categories: merged } = parseJsonImport(json, existing);
     expect(merged.find((c) => c.name === 'Food').favorite).toBe(true);
+    expect(existing[0].favorite).toBe(false);
   });
 
   it('preserves recurrence metadata while assigning imported series ids', () => {

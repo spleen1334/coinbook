@@ -1,5 +1,6 @@
 import { CATEGORY_NAMES_BY_LANGUAGE, MONTHS_BY_LANGUAGE, MONTHS } from '../data/i18n.js';
 import { formatShortDate } from '../utils/date.js';
+import { sumExpenses } from '../utils/money.js';
 import { fuzzyMatch } from '../utils/search.js';
 
 export function categoryLabel(cat, language) {
@@ -27,7 +28,7 @@ export function selectExpenseData(expenses, categories, language, query, start, 
       .toLowerCase();
     return fuzzyMatch(normalizedQuery, hay);
   });
-  return { catById, filtered, total: filtered.reduce((sum, expense) => sum + expense.amount, 0) };
+  return { catById, filtered, total: sumExpenses(filtered) };
 }
 
 export function createExpenseDataSelector() {

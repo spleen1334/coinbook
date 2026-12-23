@@ -1,6 +1,6 @@
 import { UI_TEXT, MONTHS_BY_LANGUAGE, MONTHS } from '../data/i18n.js';
 import { formatShortDate } from '../utils/date.js';
-import { formatNumber } from '../utils/money.js';
+import { formatNumber, sumExpenses, toMinorUnits } from '../utils/money.js';
 import { coinFace } from '../utils/coin.js';
 import { amountBandClass } from '../utils/amountBand.js';
 
@@ -89,7 +89,7 @@ function buildGroupedList(app, filtered, catById, lang, cur, t) {
     return Array.from(byCat.entries())
       .map(([catId, rows]) => {
         const cat = catById[catId] || { id: 'other', name: 'Other' };
-        const sum = rows.reduce((s, r) => s + r.amount, 0);
+        const sum = sumExpenses(rows);
         return {
           key: catId,
           dateLabel: app.catLabel(cat),
@@ -134,10 +134,14 @@ function buildGroupedList(app, filtered, catById, lang, cur, t) {
 function buildPieSegments(app, filtered, catById, cur, total) {
   const catTotals = new Map();
   filtered.forEach((e) => {
-    catTotals.set(e.categoryId, (catTotals.get(e.categoryId) || 0) + e.amount);
+    catTotals.set(e.categoryId, (catTotals.get(e.categoryId) || 0n) + toMinorUnits(e.amount));
   });
   const catArr = Array.from(catTotals.entries())
-    .map(([id, amt]) => ({ id, amt, cat: catById[id] || { id: 'other', name: 'Other', color: '#888' } }))
+    .map(([id, minorUnits]) => ({
+      id,
+      amt: Number(minorUnits) / 100,
+      cat: catById[id] || { id: 'other', name: 'Other', color: '#888' }
+    }))
     .sort((a, b) => b.amt - a.amt);
   const hoverCatId = app.state.hoverCatId;
 

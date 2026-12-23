@@ -9,7 +9,14 @@ import { SettingsScreen } from './components/SettingsScreen.jsx';
 import { AddSheet } from './components/AddSheet.jsx';
 import { isoOf } from './utils/date.js';
 import { generateRecurringDates, getDefaultRecurrenceEnd, isValidRecurrenceFrequency } from './utils/recurrence.js';
-import { ImportError, isValidDateString, MAX_NOTE_LENGTH, normalizeAmount, normalizeNote } from './utils/validate.js';
+import {
+  ImportError,
+  isValidDateString,
+  MAX_NOTE_LENGTH,
+  normalizeCategoryName,
+  normalizeAmount,
+  normalizeNote
+} from './utils/validate.js';
 import { getRange as getRange$, getPeriodLabel as getPeriodLabel$ } from './utils/period.js';
 import {
   convertAndFormat as convertAndFormat$,
@@ -111,6 +118,7 @@ export default class App extends React.Component {
       persistenceSession: null,
       failedPersistenceSession: null,
       persistenceConflict: false,
+      persistenceFailed: false,
       categories: buildSeedCategories(),
       expenses: buildSeedExpenses()
     };
@@ -146,6 +154,7 @@ export default class App extends React.Component {
     this._mounted = false;
     this._persistence = null;
     this._pendingSave = null;
+    this._saveSuccessMessage = null;
     if (this._splashFadeTimer) clearTimeout(this._splashFadeTimer);
     if (this._splashTimer) clearTimeout(this._splashTimer);
     if (this._toastTimer) clearTimeout(this._toastTimer);
@@ -197,16 +206,7 @@ export default class App extends React.Component {
         prev.categorySortDir !== s.categorySortDir ||
         prev.ungroupedSortDir !== s.ungroupedSortDir)
     ) {
-      const pending = savePersistedStateAsync(s, this._persistence);
-      if (pending !== this._pendingSave) {
-        this._pendingSave = pending;
-        pending.then((saved) => {
-          if (!this._mounted || this._pendingSave !== pending) return;
-          this._pendingSave = null;
-          if (saved === SAVE_CONFLICT) this.setState({ persistenceConflict: true });
-          else if (!saved) this.showToast(this.getText().saveFailedToast, 'error');
-        });
-      }
+      this.saveCurrentState();
     }
     const newTotal = this.computeFilteredTotal();
     const shouldReplayExpenseAnimation = this._replayExpenseAnimation;
@@ -218,6 +218,27 @@ export default class App extends React.Component {
       this.setState((s2) => ({ coinBurstTick: (s2.coinBurstTick || 0) + 1 }));
     }
   }
+
+  saveCurrentState = () => {
+    if (!this._persistence || this.state.persistenceConflict) return;
+    const pending = savePersistedStateAsync(this.state, this._persistence);
+    if (pending === this._pendingSave) return;
+    this._pendingSave = pending;
+    pending.then((saved) => {
+      if (!this._mounted || this._pendingSave !== pending) return;
+      this._pendingSave = null;
+      const message = this._saveSuccessMessage;
+      this._saveSuccessMessage = null;
+      if (saved === SAVE_CONFLICT) this.setState({ persistenceConflict: true, persistenceFailed: false });
+      else if (!saved) {
+        this.setState({ persistenceFailed: true });
+        this.showToast(this.getText().saveFailedToast, 'error');
+      } else {
+        if (this.state.persistenceFailed) this.setState({ persistenceFailed: false });
+        if (message) this.showToast(message);
+      }
+    });
+  };
 
   // ---------- data helpers ----------
 
@@ -231,9 +252,16 @@ export default class App extends React.Component {
       if (persistedState === null) return { failedPersistenceSession: session };
       const rates = persistedState.rates || state.rates;
       const rateInputs = Object.fromEntries(
-        ['USD', 'EUR', 'RUB', 'CNY'].map((code) => [code, (1 / rates[code]).toFixed(2)])
+        ['USD', 'EUR', 'RUB', 'CNY'].map((code) => [code, String(1 / rates[code])])
       );
-      return { ...persistedState, rates, rateInputs, persistenceSession: session, failedPersistenceSession: null };
+      return {
+        ...persistedState,
+        ...(Object.keys(persistedState).length && !persistedState.expenses ? { expenses: [] } : {}),
+        rates,
+        rateInputs,
+        persistenceSession: session,
+        failedPersistenceSession: null
+      };
     });
   }
 
@@ -390,8 +418,13 @@ export default class App extends React.Component {
   };
   finishRateEditing = (code) => {
     this.setState((s) => {
-      const parsedRate = Number(String(s.rateInputs?.[code] ?? '').replace(',', '.'));
-      const rsdPerUnit = Number.isFinite(parsedRate) && parsedRate > 0 ? parsedRate : 1 / DEFAULT_RATES[code];
+      const input = s.rateInputs?.[code] ?? '';
+      if (input === String(1 / s.rates[code])) return null;
+      const parsedRate = Number(String(input).replace(',', '.'));
+      const rsdPerUnit =
+        Number.isFinite(parsedRate) && parsedRate > 0 && Number.isFinite(1 / parsedRate)
+          ? parsedRate
+          : 1 / DEFAULT_RATES[code];
       return {
         rates: {
           ...s.rates,
@@ -448,10 +481,7 @@ export default class App extends React.Component {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      this.showToast(this.getText().importTooLarge, 'error');
-      return;
-    }
+    if (file.size > 10 * 1024 * 1024 && !window.confirm(this.getText().importLargeConfirm)) return;
     let text;
     try {
       text = await this.readFileText(file);
@@ -551,7 +581,7 @@ export default class App extends React.Component {
   cancelNewCategory = () => this.setState({ addingCategory: false });
 
   confirmNewCategory = () => {
-    const name = (this.state.newCatName || '').trim();
+    const name = normalizeCategoryName(this.state.newCatName);
     if (!name) return;
     const nameKey = name.toLowerCase();
     const existing = this.state.categories.find((c) => c.name.toLowerCase() === nameKey);
@@ -617,6 +647,7 @@ export default class App extends React.Component {
     if (editingId) {
       const editId = editingId;
       const categoryId = this.state.addCategoryId;
+      this._saveSuccessMessage = text.savedToast;
       this.setState((s) => ({
         expenses: s.expenses.map((e) => (e.id === editId ? { ...e, amount: amt, date, categoryId, note } : e)),
         showAdd: false,
@@ -626,7 +657,6 @@ export default class App extends React.Component {
         editingId: null
       }));
       playChaChing();
-      this.showToast(UI_TEXT[this.state.language]?.savedToast || 'Saved');
     } else {
       const tick = Date.now();
       const recurrence = this.state.addRecurring
@@ -645,6 +675,7 @@ export default class App extends React.Component {
         note,
         ...(recurrence ? { recurrence } : {})
       }));
+      this._saveSuccessMessage = this.convertAndFormat(amt, this.state.currency) + ' ' + text.addedToast;
       this.setState((s) => ({
         expenses: [...entries, ...s.expenses],
         showAdd: false,
@@ -654,9 +685,6 @@ export default class App extends React.Component {
         lastAddedId: entries[0].id
       }));
       playChaChing();
-      this.showToast(
-        this.convertAndFormat(amt, this.state.currency) + ' ' + (UI_TEXT[this.state.language]?.addedToast || 'added')
-      );
     }
   };
 
@@ -784,6 +812,17 @@ export default class App extends React.Component {
             {/* ===== FIXED HEADER ===== */}
             <AppHeader app={this} s={s} v={v} t={t} searchButtonRef={this.searchButtonRef} />
             {s.persistenceConflict && <p role="alert">{t.saveConflictWarning}</p>}
+            {s.persistenceFailed && (
+              <div className="cb-save-warning" role="alert">
+                <p>{t.saveFailedToast}</p>
+                <button type="button" className="cb-btn-outline" onClick={this.saveCurrentState}>
+                  {t.retrySave}
+                </button>
+                <button type="button" className="cb-btn-outline" onClick={this.exportJson}>
+                  {t.exportJson}
+                </button>
+              </div>
+            )}
 
             {/* ===== SCROLLABLE CONTENT ===== */}
             <div className={`cb-content ${isGraph ? 'cb-content-graph' : ''}`}>

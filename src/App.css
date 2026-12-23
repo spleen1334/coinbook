@@ -2514,3 +2514,18 @@ a:hover {
     transition: none;
   }
 }
+
+.cb-save-warning {
+  padding: 8px 12px;
+  background: #f4ecd8;
+  border-bottom: 1px solid #b5432e;
+  color: #7a2a1c;
+  font-size: 12px;
+}
+.cb-save-warning p {
+  margin: 0 0 6px;
+}
+.cb-save-warning button {
+  margin-right: 6px;
+  min-height: 36px;
+}

@@ -203,7 +203,7 @@ export const UI_TEXT = {
     importCsv: 'Import CSV',
     importFailed: 'Import failed',
     importReadFailed: 'Could not read the import file',
-    importTooLarge: 'The import file must be 10 MiB or smaller.',
+    importLargeConfirm: 'This import exceeds 10 MiB and may take a while. Continue?',
     importInvalidCsv: 'CSV must include date, category, amount, and note columns',
     importInvalidCsvQuotes: 'Row {row}: check CSV quotes. Wrap the whole field and double any quotes inside it.',
     importInvalidJson: 'The file is not valid JSON',
@@ -225,6 +225,7 @@ export const UI_TEXT = {
     eraseEverything: 'ERASE EVERYTHING',
     addedToast: 'added',
     savedToast: 'Entry saved',
+    retrySave: 'Retry save',
     saveFailedToast: 'Changes are not saved. Export your data before closing the app.',
     loadFailedMessage: 'Could not read your saved data. Nothing has been changed. Try again to open your ledger.',
     retryLoad: 'Retry',
@@ -308,7 +309,7 @@ export const UI_TEXT = {
     importCsv: 'Увези CSV',
     importFailed: 'Увоз није успео',
     importReadFailed: 'Није могуће прочитати датотеку за увоз',
-    importTooLarge: 'Датотека за увоз не сме бити већа од 10 MiB.',
+    importLargeConfirm: 'Увоз је већи од 10 MiB и може потрајати. Наставити?',
     importInvalidCsv: 'CSV мора да садржи колоне date, category, amount и note',
     importInvalidCsvQuotes:
       'Ред {row}: проверите наводнике у CSV-у. Ставите цело поље под наводнике и удвојте наводнике унутар њега.',
@@ -331,6 +332,7 @@ export const UI_TEXT = {
     eraseEverything: 'ОБРИШИ СВЕ',
     addedToast: 'додато',
     savedToast: 'Унос сачуван',
+    retrySave: 'Покушај поново',
     saveFailedToast: 'Промене нису сачуване. Извезите податке пре затварања апликације.',
     loadFailedMessage:
       'Није могуће учитати сачуване податке. Ништа није промењено. Покушајте поново да отворите књигу.',
@@ -416,7 +418,7 @@ export const UI_TEXT = {
     importCsv: 'Импорт CSV',
     importFailed: 'Не удалось выполнить импорт',
     importReadFailed: 'Не удалось прочитать файл для импорта',
-    importTooLarge: 'Размер файла для импорта не должен превышать 10 МиБ.',
+    importLargeConfirm: 'Размер файла превышает 10 МиБ. Импорт может занять время. Продолжить?',
     importInvalidCsv: 'В CSV должны быть столбцы date, category, amount и note',
     importInvalidCsvQuotes:
       'Строка {row}: проверьте кавычки в CSV. Возьмите всё поле в кавычки, а кавычки внутри него удвойте.',
@@ -440,6 +442,7 @@ export const UI_TEXT = {
     eraseEverything: 'УДАЛИТЬ ВСЁ',
     addedToast: 'добавлено',
     savedToast: 'Запись сохранена',
+    retrySave: 'Повторить сохранение',
     saveFailedToast: 'Изменения не сохранены. Экспортируйте данные перед закрытием приложения.',
     loadFailedMessage:
       'Не удалось прочитать сохранённые данные. Ничего не изменилось. Попробуйте снова открыть журнал.',

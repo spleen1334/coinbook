@@ -1,5 +1,5 @@
 import { mergeImportedCategories } from './categoryMerge.js';
-import { ImportError, normalizeNote, validateImportedExpense } from '../utils/validate.js';
+import { ImportError, normalizeCategoryName, normalizeNote, validateImportedExpense } from '../utils/validate.js';
 import { normalizeRecurrence } from '../utils/recurrence.js';
 
 export function buildJsonExport(categories, expenses) {
@@ -23,7 +23,7 @@ export function parseJsonImport(text, currentCategories) {
   const importedSeriesIds = new Map();
   const expenses = data.expenses.map((r, i) => {
     if (!r || typeof r !== 'object' || Array.isArray(r)) throw new ImportError('importInvalidRecord', i + 1);
-    const categoryName = typeof r.category === 'string' ? r.category.trim().toLowerCase() : '';
+    const categoryName = normalizeCategoryName(r.category).toLowerCase();
     const recurrence = normalizeRecurrence(r.recurrence);
     if (recurrence && !importedSeriesIds.has(recurrence.seriesId)) {
       importedSeriesIds.set(recurrence.seriesId, `rimp${importTick}_${importedSeriesIds.size}`);

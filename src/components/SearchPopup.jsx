@@ -1,7 +1,6 @@
 export function SearchPopup({ app, s, v, t, inert }) {
   return (
     <>
-      <div className="cb-scrim cb-scrim-invisible" inert={inert} onClick={app.closeSearch} />
       <div
         className="cb-search-popup"
         inert={inert}

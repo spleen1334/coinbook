@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatNumber, formatMoney, formatMoneyParts } from './money.js';
+import { formatNumber, formatMoney, formatMoneyParts, sumExpenses } from './money.js';
 
 const fmt = { thousands: true, thousandsChar: ',', decimals: 2, decimalChar: '.' };
 
@@ -54,4 +54,10 @@ describe('formatMoney', () => {
     expect(formatMoney(10, 'USD', fmt)).toBe('$10.00');
     expect(formatMoney(10, 'XYZ', fmt)).toBe('$10.00');
   });
+});
+
+it('adds decimal amounts as cents before formatting', () => {
+  const total = sumExpenses(Array.from({ length: 10 }, () => ({ amount: 0.15 })));
+  expect(total).toBe(1.5);
+  expect(formatNumber(total, { ...fmt, decimals: 0 })).toBe('2');
 });

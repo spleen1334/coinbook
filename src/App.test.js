@@ -173,6 +173,7 @@ describe('App persistence hydration', () => {
 
     expect(app.state.language).toBe('ru');
     expect(app.state.persistenceSession).toBe(newSession);
+    expect(app.state.expenses).toEqual([]);
     app._lastTotal = app.computeFilteredTotal();
     app.componentDidUpdate({}, initial);
     expect(save).not.toHaveBeenCalled();
@@ -191,6 +192,7 @@ describe('App persistence failure feedback', () => {
     await Promise.resolve();
     expect(app.showToast).toHaveBeenCalledOnce();
     expect(app.showToast).toHaveBeenCalledWith(UI_TEXT[language].saveFailedToast, 'error');
+    expect(app.state.persistenceFailed).toBe(true);
     save.mockRestore();
   });
 
@@ -256,6 +258,24 @@ describe('App persistence failure feedback', () => {
     third.resolve(true);
     await third.promise;
     expect(app.showToast).toHaveBeenCalledOnce();
+    expect(app.state.persistenceFailed).toBe(false);
+    save.mockRestore();
+  });
+
+  it('retries the current ledger and clears the persistent failure on success', async () => {
+    const save = vi
+      .spyOn(persistence, 'savePersistedStateAsync')
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const app = persistenceApp();
+    changeExpenses(app);
+    await Promise.resolve();
+    expect(app.state.persistenceFailed).toBe(true);
+    app.saveCurrentState();
+    await Promise.resolve();
+    expect(save.mock.calls[1][1]).toBe(app._persistence);
+    expect(save.mock.calls[1][0].expenses).toBe(app.state.expenses);
+    expect(app.state.persistenceFailed).toBe(false);
     save.mockRestore();
   });
 
@@ -400,11 +420,13 @@ describe('App import failures', () => {
   it.each([
     ['onImportJsonFile', '{"expenses":[{"amount":10,"date":"2026-07-01"}]}'],
     ['onImportCsvFile', 'date,category,amount,note\n2026-07-01,Travel,10,']
-  ])('rejects one byte over 10 MiB without reading and accepts exactly 10 MiB via %s', async (handler, text) => {
+  ])('confirms imports over 10 MiB and accepts exactly 10 MiB via %s', async (handler, text) => {
     const app = submissionApp({ language: 'sr' });
     const { categories, expenses } = app.state;
     app.readFileText = vi.fn().mockResolvedValue(text);
     const limit = 10 * 1024 * 1024;
+    const confirm = vi.fn().mockReturnValue(false);
+    vi.stubGlobal('window', { confirm });
     const target = { files: [{ size: limit + 1 }], value: 'import' };
 
     await app[handler]({ target });
@@ -413,12 +435,16 @@ describe('App import failures', () => {
     expect(app.state.categories).toBe(categories);
     expect(app.state.expenses).toBe(expenses);
     expect(app.requestExpenseTotalReplay).not.toHaveBeenCalled();
-    expect(app.showToast).toHaveBeenCalledWith(UI_TEXT.sr.importTooLarge, 'error');
+    expect(confirm).toHaveBeenCalledWith(UI_TEXT.sr.importLargeConfirm);
 
     const file = { size: limit };
     await app[handler]({ target: { files: [file] } });
     expect(app.readFileText).toHaveBeenCalledExactlyOnceWith(file);
     expect(app.state.expenses).toHaveLength(1);
+    confirm.mockReturnValue(true);
+    await app[handler]({ target: { files: [{ size: limit + 1 }] } });
+    expect(app.state.expenses).toHaveLength(2);
+    vi.unstubAllGlobals();
   });
 
   it.each([
@@ -503,4 +529,15 @@ describe('App category labels after JSON import', () => {
     expect(view.categoriesForPicker.map((cat) => cat.name)).toEqual(expect.arrayContaining(expectedLabels));
     expect(view.selectedCatLabel).toBe('Custom prototype');
   });
+});
+
+it('preserves a custom rate when its input is blurred without editing', async () => {
+  const rates = { ...persistence.DEFAULT_RATES, EUR: 1 / 117.12345 };
+  vi.spyOn(persistence, 'loadPersistedState').mockResolvedValue({ rates, expenses: [] });
+  const app = submissionApp();
+  await app.hydratePersistedState();
+  app.finishRateEditing('EUR');
+  expect(app.state.rates).toBe(rates);
+  expect(app.state.rateInputs.EUR).toBe(String(1 / rates.EUR));
+  vi.restoreAllMocks();
 });

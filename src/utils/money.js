@@ -1,7 +1,32 @@
+const decimalFormatters = new Map(
+  [0, 2].map((decimals) => [
+    decimals,
+    new Intl.NumberFormat('en-US', {
+      useGrouping: false,
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    })
+  ])
+);
+
+export function roundAmount(amount) {
+  return Number(decimalFormatters.get(2).format(amount));
+}
+
+// Stored expense amounts are already rounded to cents. Sum their integer minor
+// units before converting back to the numeric view-model representation.
+export function toMinorUnits(amount) {
+  return BigInt(Math.round(amount * 100));
+}
+
+export function sumExpenses(expenses) {
+  return Number(expenses.reduce((sum, expense) => sum + toMinorUnits(expense.amount), 0n)) / 100;
+}
+
 export function formatNumber(n, fmt) {
   fmt = fmt || { thousands: true, thousandsChar: ',', decimals: 2, decimalChar: '.' };
   const neg = n < 0;
-  const fixed = Math.abs(n).toFixed(fmt.decimals);
+  const fixed = decimalFormatters.get(fmt.decimals).format(Math.abs(n));
   let [intPart, decPart] = fixed.split('.');
   if (fmt.thousands) intPart = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, fmt.thousandsChar);
   let out = intPart;
