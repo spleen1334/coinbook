@@ -6,11 +6,11 @@ import { amountBandClass } from '../utils/amountBand.js';
 
 export function AppHeader({ app, s, v, t, searchButtonRef }) {
   const isSettings = s.screen === 'settings' || s.screen === 'categories';
-  const notSettings = !isSettings;
+  const showLedgerControls = s.screen === 'home' || s.screen === 'graph';
   const isGraph = s.screen === 'graph';
   const notSearching = !s.searchOpen && !v.isSearching;
-  const showChartNav = notSettings && isGraph;
-  const showTicket = notSettings && !isGraph;
+  const showChartNav = showLedgerControls && isGraph;
+  const showTicket = showLedgerControls && !isGraph;
   const periodRowClass = isGraph ? 'cb-period-row cb-period-row-graph' : 'cb-period-row';
 
   const periodNav = (
@@ -52,7 +52,7 @@ export function AppHeader({ app, s, v, t, searchButtonRef }) {
       >
         ⚙
       </button>
-      {notSettings && (
+      {showLedgerControls && (
         <button
           ref={searchButtonRef}
           type="button"
@@ -76,9 +76,9 @@ export function AppHeader({ app, s, v, t, searchButtonRef }) {
         </div>
       </div>
 
-      {isSettings && <div style={{ height: 16 }} />}
+      {!showLedgerControls && <div style={{ height: 16 }} />}
 
-      {notSettings && (
+      {showLedgerControls && (
         <>
           {notSearching && (
             <>

@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here.
 
+## [1.4.0] - 2026-12-23
+
+### Added
+
+- Undo the latest expense deletion within ten seconds, preserving its original ID and recurrence details.
+- Create and restore a versioned full backup of the ledger, categories, and application settings, with validation and confirmation before replacement.
+- Manage categories from Settings with rename, custom colors, merge, archive, and unarchive. Archived categories retain their historical expenses.
+- Open Spending Trends from Chart to compare six calendar months, view month-to-month changes, and filter by category.
+
+### Changed
+
+- Keep full backups available during save failures, and preserve category management metadata in local storage and JSON exports.
+- Extend phone browser smoke checks to cover undo, full backup and restore, category management, and spending trends.
+
 ## [1.3.6] - 2026-12-23
 
 ### Fixed

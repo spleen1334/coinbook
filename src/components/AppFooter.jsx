@@ -1,6 +1,6 @@
 export function AppFooter({ app, s, t, addButtonRef }) {
   const isHome = s.screen === 'home';
-  const isGraph = s.screen === 'graph';
+  const isGraph = s.screen === 'graph' || s.screen === 'trends';
 
   return (
     <div className="cb-footer">

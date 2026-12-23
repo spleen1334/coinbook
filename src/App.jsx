@@ -4,6 +4,7 @@ import { DEMO_EXPENSES } from './data/demoExpenses.js';
 import { MONTHS, MONTHS_BY_LANGUAGE, UI_TEXT } from './data/i18n.js';
 import { LedgerScreen } from './components/LedgerScreen.jsx';
 import { ChartScreen } from './components/ChartScreen.jsx';
+import { TrendsScreen } from './components/TrendsScreen.jsx';
 import { ChartPeriodControls } from './components/ChartPeriodControls.jsx';
 import { SettingsScreen } from './components/SettingsScreen.jsx';
 import { CategoryManagement } from './components/CategoryManagement.jsx';
@@ -395,6 +396,7 @@ export default class App extends React.Component {
       lastAction: 'toGraph',
       swipeTick: (s.swipeTick || 0) + 1
     }));
+  goTrends = () => this.setState({ screen: 'trends', searchOpen: false, searchQuery: '', hoverCatId: null });
   openCategoryEntries = (categoryFilterId) =>
     this.setState((s) => ({
       screen: 'home',
@@ -876,6 +878,7 @@ export default class App extends React.Component {
     const isCategoryManagement = s.screen === 'categories';
     const isHome = s.screen === 'home';
     const isGraph = s.screen === 'graph';
+    const isTrends = s.screen === 'trends';
     const ledgerModalOpen = s.showAdd || !!s.deleteModalId;
 
     return (
@@ -899,7 +902,7 @@ export default class App extends React.Component {
               </div>
             )}
 
-            {s.searchOpen && !isSettings && !isCategoryManagement && <SearchPopup app={this} s={s} v={v} t={t} />}
+            {s.searchOpen && (isHome || isGraph) && <SearchPopup app={this} s={s} v={v} t={t} />}
             {s.categoryFilterId && isHome && (
               <div className="cb-category-filter">
                 <span>
@@ -969,8 +972,21 @@ export default class App extends React.Component {
               {isGraph && (
                 <>
                   <ChartPeriodControls app={this} t={t} hidden={s.searchOpen || v.isSearching} />
-                  <ChartScreen key={s.swipeTick} anim={v.contentAnim} v={v} t={t} />
+                  <ChartScreen key={s.swipeTick} anim={v.contentAnim} v={v} t={t} onOpenTrends={this.goTrends} />
                 </>
+              )}
+              {isTrends && (
+                <TrendsScreen
+                  t={t}
+                  expenses={s.expenses}
+                  categories={s.categories}
+                  language={s.language}
+                  currency={s.currency}
+                  rates={s.rates}
+                  numberFormat={s.numberFormat}
+                  initialMonth={s.period === 'month' ? this.getRange()[0].slice(0, 7) : undefined}
+                  onBack={this.goGraph}
+                />
               )}
             </div>
 

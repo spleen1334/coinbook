@@ -224,6 +224,47 @@ async function checkPhone(url, viewport) {
     assert.equal(archivedCategory.color, '#236a57');
     assert.equal(archivedCategory.archived, true);
     assert.equal(archivedCategory.customName, true);
+
+    await page.getByRole('button', { name: 'Chart', exact: true }).tap();
+    await page.getByRole('button', { name: 'Spending trends', exact: true }).tap();
+    await page.getByRole('heading', { name: 'Spending trends', exact: true }).waitFor();
+    await assertPhoneFits(page, viewport.width);
+    assert.equal(await page.locator('.cb-trends-bar-row').count(), 6);
+    const trendCategory = page.getByLabel('Category', { exact: true });
+    await trendCategory.selectOption('food');
+    assert.equal(await trendCategory.locator('option:checked').textContent(), renamed);
+    const monthHeading = page.locator('.cb-trends-month');
+    const selectedMonth = await monthHeading.textContent();
+    const month = new Date();
+    const key = (date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+    const monthTotal = (date) =>
+      archivedBackup.state.expenses
+        .filter((entry) => entry.categoryId === 'food' && entry.date.startsWith(key(date)))
+        .reduce((sum, entry) => sum + Math.round(entry.amount * 100), 0) / 100;
+    const display = (value) =>
+      'RSD ' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const trendSummary = page.locator('.cb-trends-summary strong');
+    assert.equal(await trendSummary.nth(1).textContent(), display(monthTotal(month)));
+    assert.equal(await page.locator('.cb-trends-category-row h3').textContent(), renamed);
+    await page.getByRole('button', { name: 'Previous month', exact: true }).tap();
+    await page.waitForFunction(
+      (label) => document.querySelector('.cb-trends-month').textContent !== label,
+      selectedMonth
+    );
+    assert.equal(
+      await trendSummary.nth(1).textContent(),
+      display(monthTotal(new Date(month.getFullYear(), month.getMonth() - 1, 1)))
+    );
+    await page.getByRole('button', { name: 'Current month', exact: true }).tap();
+    assert.equal(await monthHeading.textContent(), selectedMonth);
+    await page.getByRole('button', { name: 'Next month', exact: true }).tap();
+    assert.equal(
+      await trendSummary.nth(1).textContent(),
+      display(monthTotal(new Date(month.getFullYear(), month.getMonth() + 1, 1)))
+    );
+    await page.getByRole('button', { name: '‹ Chart', exact: true }).tap();
+    await page.getByRole('button', { name: 'Spending trends', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Settings', exact: true }).tap();
     await manageCategories();
     await page.getByRole('button', { name: /^Archived \(/ }).tap();
     await managerRow(renamed).tap();
@@ -270,7 +311,7 @@ async function checkPhone(url, viewport) {
     );
     assert.deepEqual(errors, []);
     console.log(
-      `✓ ${viewport.width}×${viewport.height}: search/edit, chart drill-down, swipe, recurrence preview, viewport resize, JSON import, full backup restore, category management and offline reload`
+      `✓ ${viewport.width}×${viewport.height}: search/edit, chart drill-down, swipe, recurrence preview, viewport resize, JSON import, full backup restore, category management, spending trends and offline reload`
     );
   } finally {
     await context.close();
