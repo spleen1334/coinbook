@@ -104,21 +104,22 @@
   animation: cbFadeIn 0.15s ease-out;
   z-index: 50;
 }
-.cb-scrim-invisible {
-  background: rgba(20, 15, 8, 0.001);
-  z-index: 44;
-}
 .cb-search-popup {
-  position: absolute;
-  top: 66px;
-  left: 16px;
-  right: 16px;
-  z-index: 45;
+  flex: none;
+  margin: 2px 12px 6px;
   background: #f4ecd8;
   border: 2px solid #2c2416;
   border-radius: 14px;
-  padding: 12px;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+  padding: 8px;
   animation: cbPopupIn 0.18s ease-out;
   transform-origin: top center;
+}
+.cb-category-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+  color: #6b5636;
+  font-size: 12px;
 }

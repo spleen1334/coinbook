@@ -8,7 +8,7 @@
 - Build/preview: `npm run build`, `npm run preview`.
 - GitHub Pages project-site build/deploy: `npm run build:pages`, `npm run deploy`.
 - Quality automation uses npm scripts: `npm run lint`, `npm run lint:fix`, `npm run format`, `npm run format:check`, `npm run fix`, `npm run check`. Use `npm run fix` for routine automated repairs and `npm run check` as the complete non-mutating pre-handoff gate.
-- Tests: Vitest, colocated `*.test.js` files; run with `npm test`.
+- Tests: Vitest, colocated `*.test.js` files; run with `npm test`. Run `npm run verify:mobile` for browser smoke tests (install Playwright Chromium first).
 
 ## Delivery workflow
 
@@ -33,7 +33,8 @@
 - `src/persistence/`: IndexedDB-first state load/save helpers with localStorage fallback and migration.
 - `src/importExport/`: JSON/CSV import-export and category merge helpers.
 - `src/utils/`: pure helpers for dates, money formatting, CSV parsing/escaping, downloads, and coin styling.
-- `src/App.css`: global styles, responsive layout, animations.
+- `src/App.css` and `src/styles/`: ordered stylesheet imports, global styles, responsive layout, animations.
+- `src/domain/` and `src/hooks/`: pure expense operations and transient expense-sheet viewport behavior.
 - `public/icons/`: PWA icons referenced by manifest/service worker.
 - `docs/deployment.md`: GitHub Pages and PWA deployment notes.
 

@@ -139,8 +139,13 @@
   gap: 6px;
 }
 .cb-transfer-actions .cb-btn-outline {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 8px 4px;
   font-size: 11px;
+  color: inherit;
 }
 .cb-btn-outline {
   appearance: none;

@@ -1,6 +1,7 @@
 import { CurrencyBadge } from './CurrencyBadge.jsx';
 
 export function ChartScreen({ anim, v, t }) {
+  const selected = v.pieSegments.find((segment) => segment.selected);
   return (
     <div className="cb-chart-screen" style={{ animation: anim }}>
       <div className="cb-chart-hero">
@@ -9,6 +10,7 @@ export function ChartScreen({ anim, v, t }) {
             width="204"
             height="204"
             viewBox="0 0 100 100"
+            aria-hidden="true"
             style={{
               transform: 'rotate(-90deg)',
               filter: 'drop-shadow(0 3px 5px rgba(0,0,0,0.2))',
@@ -19,8 +21,7 @@ export function ChartScreen({ anim, v, t }) {
             {v.pieSegments.map((seg) => (
               <circle
                 key={seg.id}
-                onMouseEnter={seg.onEnter}
-                onMouseLeave={seg.onLeave}
+                onClick={seg.onSelect}
                 cx="50"
                 cy="50"
                 r="38"
@@ -52,24 +53,30 @@ export function ChartScreen({ anim, v, t }) {
           </div>
         </div>
       </div>
+      {selected && (
+        <button type="button" className="cb-btn-outline cb-chart-action" onClick={selected.onViewEntries}>
+          {t.viewCategoryEntries}
+        </button>
+      )}
       <div className="cb-chart-list">
         {!v.hasEntries && <div className="cb-empty cb-chart-empty">{t.nothingToChart}</div>}
         {v.pieSegments.map((seg) => (
-          <div
+          <button
+            type="button"
             key={seg.id}
             className="cb-legend-row"
-            onMouseEnter={seg.onEnter}
-            onMouseLeave={seg.onLeave}
+            onClick={seg.onSelect}
+            aria-pressed={seg.selected}
             style={{ background: seg.legendBg, opacity: seg.legendOpacity }}
           >
-            <div className="cb-coin-legend-face" style={{ background: seg.face }}>
-              <div className="cb-coin-legend-rim" />
+            <span className="cb-coin-legend-face" style={{ background: seg.face }}>
+              <span className="cb-coin-legend-rim" />
               <span className="cb-coin-legend-letter">{seg.initial}</span>
-            </div>
-            <div className="cb-legend-name">{seg.name}</div>
-            <div className="cb-legend-percent">{seg.pctStr}</div>
-            <div className="cb-legend-amount">{seg.amountParts.amount}</div>
-          </div>
+            </span>
+            <span className="cb-legend-name">{seg.name}</span>
+            <span className="cb-legend-percent">{seg.pctStr}</span>
+            <span className="cb-legend-amount">{seg.amountParts.amount}</span>
+          </button>
         ))}
       </div>
     </div>

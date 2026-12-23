@@ -24,6 +24,7 @@ export function sumExpenses(expenses) {
 }
 
 export function formatNumber(n, fmt) {
+  if (!Number.isFinite(n)) return '—';
   fmt = fmt || { thousands: true, thousandsChar: ',', decimals: 2, decimalChar: '.' };
   const neg = n < 0;
   const fixed = decimalFormatters.get(fmt.decimals).format(Math.abs(n));

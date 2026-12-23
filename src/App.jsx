@@ -79,6 +79,7 @@ export default class App extends React.Component {
       categorySortDir: 'desc',
       ungroupedSortDir: 'desc',
       hoverCatId: null,
+      categoryFilterId: null,
       searchOpen: false,
       searchQuery: '',
       showAdd: false,
@@ -288,7 +289,8 @@ export default class App extends React.Component {
       this.state.language,
       this.state.searchQuery,
       start,
-      end
+      end,
+      this.state.categoryFilterId
     );
   }
 
@@ -333,6 +335,7 @@ export default class App extends React.Component {
     this.setState((s) => ({
       period: p,
       periodOffset: 0,
+      hoverCatId: null,
       swipeDir: dir === 0 ? 1 : dir > 0 ? 1 : -1,
       lastAction: 'period',
       swipeTick: (s.swipeTick || 0) + 1
@@ -341,6 +344,7 @@ export default class App extends React.Component {
   shiftPeriod = (dir) =>
     this.setState((s) => ({
       periodOffset: s.periodOffset + dir,
+      hoverCatId: null,
       swipeDir: dir,
       lastAction: 'period',
       swipeTick: (s.swipeTick || 0) + 1
@@ -363,10 +367,39 @@ export default class App extends React.Component {
   };
 
   goHome = () =>
-    this.setState((s) => ({ screen: 'home', swipeDir: 0, lastAction: 'toHome', swipeTick: (s.swipeTick || 0) + 1 }));
+    this.setState((s) => ({
+      screen: 'home',
+      hoverCatId: null,
+      swipeDir: 0,
+      lastAction: 'toHome',
+      swipeTick: (s.swipeTick || 0) + 1
+    }));
   goGraph = () =>
-    this.setState((s) => ({ screen: 'graph', swipeDir: 0, lastAction: 'toGraph', swipeTick: (s.swipeTick || 0) + 1 }));
-  goSettings = () => this.setState((s) => ({ screen: s.screen === 'settings' ? 'home' : 'settings' }));
+    this.setState((s) => ({
+      screen: 'graph',
+      categoryFilterId: null,
+      hoverCatId: null,
+      swipeDir: 0,
+      lastAction: 'toGraph',
+      swipeTick: (s.swipeTick || 0) + 1
+    }));
+  openCategoryEntries = (categoryFilterId) =>
+    this.setState((s) => ({
+      screen: 'home',
+      categoryFilterId,
+      hoverCatId: null,
+      swipeDir: 0,
+      lastAction: 'toHome',
+      swipeTick: (s.swipeTick || 0) + 1
+    }));
+  clearCategoryFilter = () => this.setState({ categoryFilterId: null });
+  goSettings = () =>
+    this.setState((s) => ({
+      screen: s.screen === 'settings' ? 'home' : 'settings',
+      searchOpen: false,
+      searchQuery: '',
+      hoverCatId: null
+    }));
   setListGrouping = (mode) =>
     this.setState((s) => ({
       listGrouping: mode,
@@ -388,12 +421,15 @@ export default class App extends React.Component {
       lastAction: 'period',
       swipeTick: (s.swipeTick || 0) + 1
     }));
-  setHoverCat = (id) => this.setState({ hoverCatId: id });
-  clearHoverCat = () => this.setState({ hoverCatId: null });
+  toggleChartCategory = (id) => this.setState((s) => ({ hoverCatId: s.hoverCatId === id ? null : id }));
   toggleSearch = () =>
-    this.setState((s) => ({ searchOpen: !s.searchOpen, searchQuery: s.searchOpen ? '' : s.searchQuery }));
-  closeSearch = () => this.setState({ searchOpen: false, searchQuery: '' });
-  onSearchInput = (e) => this.setState({ searchQuery: e.target.value });
+    this.setState((s) => ({
+      searchOpen: !s.searchOpen,
+      searchQuery: s.searchOpen ? '' : s.searchQuery,
+      hoverCatId: null
+    }));
+  closeSearch = () => this.setState({ searchOpen: false, searchQuery: '', hoverCatId: null });
+  onSearchInput = (e) => this.setState({ searchQuery: e.target.value, hoverCatId: null });
   setLanguage = (lang) => this.setState({ language: lang });
   setCurrency = (cur) => this.setState({ currency: cur });
   setRate = (code, e) => {
@@ -498,7 +534,7 @@ export default class App extends React.Component {
       addRecurring: false,
       addRecurrenceFrequency: 'monthly',
       addRecurrenceEnd: '',
-      addCategoryId: 'food',
+      addCategoryId: this.state.categoryFilterId || 'food',
       addNote: '',
       addingCategory: false,
       categoryPickerOpen: false,
@@ -645,6 +681,8 @@ export default class App extends React.Component {
     this.setState({
       expenses: [],
       categories: buildSeedCategories(),
+      categoryFilterId: null,
+      hoverCatId: null,
       deleteAllOpen: false,
       deleteAllText: '',
       screen: 'settings'
@@ -699,6 +737,18 @@ export default class App extends React.Component {
       }));
     const noteSuggestions =
       s.showAdd && s.noteSuggestionsOpen ? this._selectNoteSuggestions(s.expenses, s.addNote) : [];
+    const recurrenceSubmission = s.showAdd && s.addRecurring ? validateExpenseSubmission(s) : null;
+    const recurrencePreview =
+      recurrenceSubmission && !recurrenceSubmission.error
+        ? t.recurrencePreview
+            .replace('{count}', recurrenceSubmission.dates.length)
+            .replace(
+              '{total}',
+              this.convertAndFormat(recurrenceSubmission.amt * recurrenceSubmission.dates.length, 'RSD')
+            )
+        : recurrenceSubmission?.error === 'recurrenceTooLargeToast'
+          ? t.recurrenceTooLargeToast
+          : '';
     const isSettings = s.screen === 'settings';
     const isHome = s.screen === 'home';
     const isGraph = s.screen === 'graph';
@@ -721,6 +771,23 @@ export default class App extends React.Component {
                 </button>
                 <button type="button" className="cb-btn-outline" onClick={this.exportJson}>
                   {t.exportJson}
+                </button>
+              </div>
+            )}
+
+            {s.searchOpen && !isSettings && <SearchPopup app={this} s={s} v={v} t={t} />}
+            {s.categoryFilterId && isHome && (
+              <div className="cb-category-filter">
+                <span>
+                  {t.category}: {this.catLabel(v.catById[s.categoryFilterId] || { id: 'other', name: 'Other' })}
+                </span>
+                <button
+                  type="button"
+                  className="cb-round-btn hover-delete"
+                  aria-label={t.clearCategoryFilter}
+                  onClick={this.clearCategoryFilter}
+                >
+                  ✕
                 </button>
               </div>
             )}
@@ -778,8 +845,6 @@ export default class App extends React.Component {
             </div>
           )}
 
-          {s.searchOpen && <SearchPopup app={this} s={s} v={v} t={t} inert={ledgerModalOpen} />}
-
           {s.showAdd && (
             <AddSheet
               t={t}
@@ -792,6 +857,7 @@ export default class App extends React.Component {
               recurring={s.addRecurring}
               recurrenceFrequency={s.addRecurrenceFrequency}
               recurrenceEnd={s.addRecurrenceEnd}
+              recurrencePreview={recurrencePreview}
               recurrenceInvalid={s.addRecurring && (!s.addRecurrenceEnd || s.addRecurrenceEnd < s.addDate)}
               onToggleRecurring={this.toggleRecurring}
               onRecurrenceFrequencyChange={this.setRecurrenceFrequency}

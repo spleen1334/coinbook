@@ -169,9 +169,9 @@ export function SettingsScreen({
           <div className="cb-transfer-card">
             <div className="cb-transfer-heading">JSON</div>
             <div className="cb-transfer-actions">
-              <div className="cb-btn-outline hover-lift" onClick={onExportJson}>
+              <button type="button" className="cb-btn-outline hover-lift" onClick={onExportJson}>
                 {t.exportJson}
-              </div>
+              </button>
               <label className="cb-btn-outline cb-btn-dashed hover-lift">
                 {t.importJson}
                 <input
@@ -186,9 +186,9 @@ export function SettingsScreen({
           <div className="cb-transfer-card">
             <div className="cb-transfer-heading">CSV</div>
             <div className="cb-transfer-actions">
-              <div className="cb-btn-outline hover-lift" onClick={onExportCsv}>
+              <button type="button" className="cb-btn-outline hover-lift" onClick={onExportCsv}>
                 {t.exportCsv}
-              </div>
+              </button>
               <label className="cb-btn-outline cb-btn-dashed hover-lift">
                 {t.importCsv}
                 <input type="file" accept="text/csv,.csv" onChange={onImportCsvFile} style={{ display: 'none' }} />

@@ -8,6 +8,7 @@
   background-image: repeating-linear-gradient(#f4ecd8 0px, #f4ecd8 33px, #ede2c6 34px);
 }
 .cb-content-graph {
+  --cb-donut-size: 204px;
   position: relative;
   overflow: hidden;
   padding-bottom: 14px;

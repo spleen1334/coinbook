@@ -15,7 +15,8 @@ export function buildPieSegments(app, filtered, catById, cur, total) {
       cat: catById[id] || { id: 'other', name: 'Other', color: '#888' }
     }))
     .sort((a, b) => b.amt - a.amt);
-  const hoverCatId = app.state.hoverCatId;
+  const hoverCat = catArr.find((category) => category.id === app.state.hoverCatId);
+  const hoverCatId = hoverCat?.id;
 
   let cum = 0;
   const pieSegments = catArr.map((c, idx) => {
@@ -39,13 +40,13 @@ export function buildPieSegments(app, filtered, catById, cur, total) {
       delayMs: idx * 70,
       legendBg: isHovered ? 'rgba(181,67,46,0.12)' : 'transparent',
       legendOpacity: isDimmed ? 0.45 : 1,
-      onEnter: () => app.setHoverCat(c.id),
-      onLeave: () => app.clearHoverCat()
+      selected: isHovered,
+      onSelect: () => app.toggleChartCategory(c.id),
+      onViewEntries: () => app.openCategoryEntries(c.id)
     };
     cum += segLen;
     return seg;
   });
 
-  const hoverCat = hoverCatId ? catArr.find((c) => c.id === hoverCatId) : null;
   return { pieSegments, hoverCat, total };
 }

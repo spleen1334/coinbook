@@ -18,7 +18,7 @@ export function normalizeAmount(value, fallback = 0) {
   const num =
     typeof value === 'number'
       ? value
-      : typeof value === 'string' && /^\d*\.?\d+(?:[eE][+-]?\d+)?$/.test(value.trim())
+      : typeof value === 'string' && /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())
         ? Number(value)
         : NaN;
   if (!Number.isFinite(num) || num <= 0 || num > MAX_AMOUNT) return fallback;

@@ -14,6 +14,7 @@ export function AddSheet({
   recurrenceFrequency,
   recurrenceEnd,
   recurrenceInvalid,
+  recurrencePreview,
   onToggleRecurring,
   onRecurrenceFrequencyChange,
   onRecurrenceEndChange,
@@ -252,6 +253,11 @@ export function AddSheet({
                   aria-invalid={recurrenceInvalid}
                   aria-describedby={recurrenceInvalid ? 'cb-expense-end-error' : undefined}
                 />
+                {recurrencePreview && (
+                  <p className="cb-recurrence-preview" role="status">
+                    {recurrencePreview}
+                  </p>
+                )}
                 {recurrenceInvalid && (
                   <div id="cb-expense-end-error" className="cb-field-error">
                     {t.recurrenceDateError}
@@ -292,8 +298,8 @@ export function AddSheet({
                     onChange={onCategoryPickerQueryChange}
                     onFocus={focusOtherField}
                     onKeyDown={preventExpenseSubmit}
-                    placeholder="Search categories…"
-                    aria-label="Search categories"
+                    placeholder={t.searchCategoriesPlaceholder}
+                    aria-label={t.searchCategories}
                     className="cb-category-search"
                   />
                 </div>
@@ -398,7 +404,7 @@ export function AddSheet({
                   id="cb-note-suggestions"
                   className="cb-note-suggestions"
                   role="listbox"
-                  aria-label="Previous notes"
+                  aria-label={t.previousNotes}
                 >
                   {noteSuggestions.map((suggestion) => (
                     <button
