@@ -181,6 +181,75 @@ async function checkPhone(url, viewport) {
     assert.equal(await page.locator('#cb-rate-EUR').inputValue(), String(1 / fullBackup.state.rates.EUR));
     await assertPhoneFits(page, viewport.width);
 
+    const manageCategories = () => page.getByRole('button', { name: 'Manage categories', exact: true }).tap();
+    const managerRow = (label) => page.locator('.cb-manager-row').filter({ hasText: label });
+    const searchCategory = (label) => page.getByRole('searchbox', { name: 'Search categories' }).fill(label);
+    const renamed = 'Groceries smoke';
+    await manageCategories();
+    await searchCategory('Food');
+    await managerRow('Food').tap();
+    await page.getByLabel('Category name', { exact: true }).fill(renamed);
+    await page.locator('#cb-category-color').fill('#236a57');
+    await page.getByRole('button', { name: 'SAVE CHANGES', exact: true }).tap();
+    await searchCategory(renamed);
+    await managerRow(renamed).tap();
+    await page.getByRole('button', { name: 'Archive category', exact: true }).tap();
+    await page.getByRole('button', { name: /^Archived \(/ }).tap();
+    await managerRow(renamed).waitFor();
+    await page.getByRole('button', { name: 'Add expense' }).tap();
+    await page.locator('#cb-expense-category').tap();
+    await page.locator('.cb-category-search').fill(renamed);
+    assert.equal(await page.locator('.cb-category-chip').filter({ hasText: renamed }).count(), 0);
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    await page.locator('.cb-sheet').waitFor({ state: 'hidden' });
+
+    await page.getByRole('button', { name: 'Ledger', exact: true }).tap();
+    await page.getByRole('button', { name: 'Search', exact: true }).tap();
+    await page.getByRole('searchbox', { name: 'Search expenses' }).fill(note);
+    await page.waitForFunction(() => document.querySelectorAll('.cb-row-edit').length === 2);
+    assert.ok((await page.locator('.cb-row-category').allTextContents()).every((label) => label.includes(renamed)));
+    await page
+      .getByRole('button', { name: /Edit entry.*Unique mobile smoke entry/ })
+      .first()
+      .tap();
+    assert.equal(await page.locator('#cb-expense-category-value').textContent(), renamed);
+    await page.getByRole('button', { name: 'SAVE CHANGES' }).tap();
+    await page.locator('.cb-sheet').waitFor({ state: 'hidden' });
+
+    await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+    const archivedBackupPath = await downloadBackup();
+    const archivedBackup = JSON.parse(await readFile(archivedBackupPath, 'utf8'));
+    const archivedCategory = archivedBackup.state.categories.find((category) => category.id === 'food');
+    assert.equal(archivedCategory.name, renamed);
+    assert.equal(archivedCategory.color, '#236a57');
+    assert.equal(archivedCategory.archived, true);
+    assert.equal(archivedCategory.customName, true);
+    await manageCategories();
+    await page.getByRole('button', { name: /^Archived \(/ }).tap();
+    await managerRow(renamed).tap();
+    await page.getByRole('button', { name: 'Unarchive category', exact: true }).tap();
+    await page.getByRole('button', { name: /^Active \(/ }).tap();
+    await managerRow(renamed).waitFor();
+    await page.getByRole('button', { name: '‹ Settings', exact: true }).tap();
+    page.once('dialog', (dialog) => dialog.accept());
+    await restoreInput.setInputFiles(archivedBackupPath);
+    await page.getByText('Backup restored', { exact: false }).waitFor();
+    await manageCategories();
+    await page.getByRole('button', { name: /^Archived \(/ }).tap();
+    await managerRow(renamed).tap();
+    await page.getByLabel('Merge into').selectOption('other');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Merge category', exact: true }).tap();
+    await page.getByRole('button', { name: '‹ Settings', exact: true }).tap();
+    const mergedBackup = JSON.parse(await readFile(await downloadBackup(), 'utf8'));
+    assert.ok(!mergedBackup.state.categories.some((category) => category.id === 'food'));
+    assert.equal(mergedBackup.state.expenses.length, archivedBackup.state.expenses.length);
+    assert.ok(
+      mergedBackup.state.expenses.filter((entry) => entry.note === note).every((entry) => entry.categoryId === 'other')
+    );
+    assert.ok(!mergedBackup.state.expenses.some((entry) => entry.categoryId === 'food'));
+    await assertPhoneFits(page, viewport.width);
+
     await context.setOffline(true);
     await page.reload();
     await page.locator('.cb-splash').waitFor({ state: 'hidden' });
@@ -188,6 +257,7 @@ async function checkPhone(url, viewport) {
     await page.getByRole('button', { name: 'Search', exact: true }).tap();
     await page.getByRole('searchbox', { name: 'Search expenses' }).fill(note);
     await page.waitForFunction(() => document.querySelectorAll('.cb-row-edit').length === 2);
+    assert.ok((await page.locator('.cb-row-category').allTextContents()).every((label) => label.includes('Other')));
     assert.ok(
       await page.evaluate(async () => {
         await document.fonts.ready;
@@ -200,7 +270,7 @@ async function checkPhone(url, viewport) {
     );
     assert.deepEqual(errors, []);
     console.log(
-      `✓ ${viewport.width}×${viewport.height}: search/edit, chart drill-down, swipe, recurrence preview, viewport resize, JSON import, full backup restore and offline reload`
+      `✓ ${viewport.width}×${viewport.height}: search/edit, chart drill-down, swipe, recurrence preview, viewport resize, JSON import, full backup restore, category management and offline reload`
     );
   } finally {
     await context.close();

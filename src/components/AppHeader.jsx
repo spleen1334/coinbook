@@ -5,7 +5,7 @@ import { APP_ICON_URL } from '../utils/appIcon.js';
 import { amountBandClass } from '../utils/amountBand.js';
 
 export function AppHeader({ app, s, v, t, searchButtonRef }) {
-  const isSettings = s.screen === 'settings';
+  const isSettings = s.screen === 'settings' || s.screen === 'categories';
   const notSettings = !isSettings;
   const isGraph = s.screen === 'graph';
   const notSearching = !s.searchOpen && !v.isSearching;

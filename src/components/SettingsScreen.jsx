@@ -21,12 +21,16 @@ export function SettingsScreen({
   onImportJsonFile,
   onImportCsvFile,
   onDone,
-  onOpenDeleteAll
+  onOpenDeleteAll,
+  onManageCategories
 }) {
   return (
     <div className="cb-settings-anim">
       <div className="cb-settings-title">{t.settingsTitle}</div>
 
+      <button type="button" className="cb-btn-outline cb-category-manager-link hover-lift" onClick={onManageCategories}>
+        {t.categoryManagement}
+      </button>
       <div className="cb-section-label">{t.language}</div>
       <div className="cb-choice-row" style={{ marginBottom: 18 }}>
         {languageOptions.map((lo) => (

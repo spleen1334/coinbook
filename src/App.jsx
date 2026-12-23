@@ -6,10 +6,19 @@ import { LedgerScreen } from './components/LedgerScreen.jsx';
 import { ChartScreen } from './components/ChartScreen.jsx';
 import { ChartPeriodControls } from './components/ChartPeriodControls.jsx';
 import { SettingsScreen } from './components/SettingsScreen.jsx';
+import { CategoryManagement } from './components/CategoryManagement.jsx';
 import { AddSheet } from './components/AddSheet.jsx';
 import { isoOf } from './utils/date.js';
 import { getDefaultRecurrenceEnd } from './utils/recurrence.js';
 import { buildExpenseEntries, validateExpenseSubmission } from './domain/expenseSubmission.js';
+import {
+  canUseCategory,
+  defaultCategoryId,
+  editCategory,
+  findCategoryByName,
+  mergeCategories,
+  setCategoryArchived
+} from './domain/categoryManagement.js';
 import { ImportError, normalizeCategoryName } from './utils/validate.js';
 import { getRange as getRange$, getPeriodLabel as getPeriodLabel$ } from './utils/period.js';
 import {
@@ -403,6 +412,25 @@ export default class App extends React.Component {
       searchQuery: '',
       hoverCatId: null
     }));
+  goCategoryManagement = () =>
+    this.setState({ screen: 'categories', searchOpen: false, searchQuery: '', hoverCatId: null });
+  backToSettings = () => this.setState({ screen: 'settings' });
+  saveCategory = (id, name, color) => {
+    const update = editCategory(this.state, id, name, color);
+    if (update.error) return update.error;
+    this._saveSuccessMessage = this.getText().categorySaved;
+    this.setState(update);
+  };
+  archiveCategory = (id, archived) => {
+    this._saveSuccessMessage = this.getText().categorySaved;
+    this.setState((s) => setCategoryArchived(s, id, archived));
+  };
+  mergeCategory = (sourceId, targetId) => {
+    const update = mergeCategories(this.state, sourceId, targetId);
+    if (update.error) return update.error;
+    this._saveSuccessMessage = this.getText().categoryMerged;
+    this.setState(update);
+  };
   setListGrouping = (mode) =>
     this.setState((s) => ({
       listGrouping: mode,
@@ -598,7 +626,7 @@ export default class App extends React.Component {
       addRecurring: false,
       addRecurrenceFrequency: 'monthly',
       addRecurrenceEnd: '',
-      addCategoryId: this.state.categoryFilterId || 'food',
+      addCategoryId: defaultCategoryId(this.state.categories, this.state.categoryFilterId),
       addNote: '',
       addingCategory: false,
       categoryPickerOpen: false,
@@ -668,9 +696,12 @@ export default class App extends React.Component {
   confirmNewCategory = () => {
     const name = normalizeCategoryName(this.state.newCatName);
     if (!name) return;
-    const nameKey = name.toLowerCase();
-    const existing = this.state.categories.find((c) => c.name.toLowerCase() === nameKey);
+    const existing = findCategoryByName(this.state.categories, name, this.state.language);
     if (existing) {
+      if (existing.archived) {
+        this.showToast(this.getText().archivedCategoryExists, 'error');
+        return;
+      }
       this.setState({ addCategoryId: existing.id, addingCategory: false, newCatName: '', categoryPickerQuery: '' });
       this.showToast(UI_TEXT[this.state.language]?.categoryExistsToast || 'Category already exists');
       return;
@@ -696,6 +727,10 @@ export default class App extends React.Component {
     const submission = validateExpenseSubmission(this.state);
     if (submission.error) {
       this.showToast(text[submission.error], 'error');
+      return;
+    }
+    if (!canUseCategory(this.state)) {
+      this.showToast(text.chooseCategory, 'error');
       return;
     }
     const { date, amt, note } = submission;
@@ -838,6 +873,7 @@ export default class App extends React.Component {
           ? t.recurrenceTooLargeToast
           : '';
     const isSettings = s.screen === 'settings';
+    const isCategoryManagement = s.screen === 'categories';
     const isHome = s.screen === 'home';
     const isGraph = s.screen === 'graph';
     const ledgerModalOpen = s.showAdd || !!s.deleteModalId;
@@ -863,7 +899,7 @@ export default class App extends React.Component {
               </div>
             )}
 
-            {s.searchOpen && !isSettings && <SearchPopup app={this} s={s} v={v} t={t} />}
+            {s.searchOpen && !isSettings && !isCategoryManagement && <SearchPopup app={this} s={s} v={v} t={t} />}
             {s.categoryFilterId && isHome && (
               <div className="cb-category-filter">
                 <span>
@@ -906,6 +942,19 @@ export default class App extends React.Component {
                   onImportCsvFile={this.onImportCsvFile}
                   onDone={this.goHome}
                   onOpenDeleteAll={this.openDeleteAll}
+                  onManageCategories={this.goCategoryManagement}
+                />
+              )}
+              {isCategoryManagement && (
+                <CategoryManagement
+                  categories={s.categories}
+                  expenses={s.expenses}
+                  t={t}
+                  labelFor={(category) => this.catLabel(category)}
+                  onSave={this.saveCategory}
+                  onArchive={this.archiveCategory}
+                  onMerge={this.mergeCategory}
+                  onBack={this.backToSettings}
                 />
               )}
               {isHome && (

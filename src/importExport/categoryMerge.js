@@ -1,4 +1,4 @@
-import { ImportError, normalizeCategoryName, normalizeColor } from '../utils/validate.js';
+import { ImportError, normalizeCategoryName, normalizeColor, isHexColor } from '../utils/validate.js';
 import { hashCatColor } from '../utils/coin.js';
 
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -55,7 +55,10 @@ export function mergeImportedCategories(currentCategories, importedCategories) {
       id,
       name,
       color: normalizeColor(c.color, hashCatColor(name)),
-      favorite: c.favorite === true
+      favorite: c.favorite === true,
+      ...(c.archived === true ? { archived: true } : {}),
+      ...(c.customName === true ? { customName: true } : {}),
+      ...(isHexColor(c.color) && c.customColor === true ? { customColor: true } : {})
     });
   });
 

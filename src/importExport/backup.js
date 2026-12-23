@@ -28,7 +28,9 @@ function isValidCategory(category) {
     normalizeCategoryName(category.name) === category.name &&
     normalizeColor(category.color, null) !== null &&
     typeof category.favorite === 'boolean' &&
-    (category.archived === undefined || typeof category.archived === 'boolean')
+    (category.archived === undefined || typeof category.archived === 'boolean') &&
+    (category.customColor === undefined || typeof category.customColor === 'boolean') &&
+    (category.customName === undefined || typeof category.customName === 'boolean')
   );
 }
 
