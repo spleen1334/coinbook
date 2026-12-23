@@ -30,6 +30,7 @@ import {
 } from './persistence/localState.js';
 import { createTotalAnimator } from './utils/totalAnimator.js';
 import { playChaChing } from './utils/chaChing.js';
+import { createNoteSuggestionSelector } from './selectors/noteSuggestions.js';
 import { createViewDataSelector } from './selectors/getViewData.js';
 import { Splash } from './components/Splash.jsx';
 import { AppHeader } from './components/AppHeader.jsx';
@@ -62,6 +63,7 @@ export default class App extends React.Component {
     super(props);
     this._selectExpenseData = createExpenseDataSelector();
     this._selectViewData = createViewDataSelector();
+    this._selectNoteSuggestions = createNoteSuggestionSelector();
     this._persistence = null;
     this.state = {
       period: 'month',
@@ -106,8 +108,6 @@ export default class App extends React.Component {
       swipeDir: 0,
       swipeTick: 0,
       lastAction: null,
-      swipingRowId: null,
-      swipeRowOffset: 0,
       sheetClosing: false,
       canInstallApp: false,
       persistenceSession: null,
@@ -636,33 +636,6 @@ export default class App extends React.Component {
     this.setState((s) => ({ expenses: s.expenses.filter((e) => e.id !== s.deleteModalId), deleteModalId: null }));
   };
 
-  // ---------- swipe-to-delete on rows ----------
-
-  rowSwipeStart = (id, e) => {
-    const t = e.touches ? e.touches[0] : e;
-    this._rowSwipeX = t.clientX;
-    this._rowSwipeId = id;
-    this.setState({ swipingRowId: id, swipeRowOffset: 0 });
-  };
-  rowSwipeMove = (id, e) => {
-    if (this._rowSwipeId !== id || this._rowSwipeX == null) return;
-    const t = e.touches ? e.touches[0] : e;
-    const dx = t.clientX - this._rowSwipeX;
-    if (dx < 0) this.setState({ swipeRowOffset: Math.max(dx, -90) });
-  };
-  rowSwipeEnd = (id) => {
-    if (this._rowSwipeId !== id) return;
-    const offset = this.state.swipeRowOffset;
-    this._rowSwipeX = null;
-    this._rowSwipeId = null;
-    if (offset < -60) {
-      this.setState({ swipingRowId: null, swipeRowOffset: 0 });
-      this.requestDelete(id);
-    } else {
-      this.setState({ swipingRowId: null, swipeRowOffset: 0 });
-    }
-  };
-
   openDeleteAll = () => this.setState({ deleteAllOpen: true, deleteAllText: '' });
   cancelDeleteAll = () => this.setState({ deleteAllOpen: false, deleteAllText: '' });
   onDeleteAllTextInput = (e) => this.setState({ deleteAllText: e.target.value });
@@ -680,8 +653,8 @@ export default class App extends React.Component {
 
   // ---------- derived view data ----------
 
-  getViewData() {
-    return this._selectViewData(this);
+  getViewData(screenOnly = false) {
+    return this._selectViewData(this, screenOnly);
   }
 
   render() {
@@ -712,10 +685,10 @@ export default class App extends React.Component {
       );
     }
 
-    const v = this.getViewData();
+    const v = this.getViewData(true);
     const t = v.t;
     const categoryQuery = (s.categoryPickerQuery || '').trim().toLowerCase();
-    const categoriesForPicker = v.categoriesForPicker
+    const categoriesForPicker = (v.categoriesForPicker || [])
       .filter((cat) => fuzzyMatch(categoryQuery, cat.name.toLowerCase()))
       .map((cat) => ({
         ...cat,
@@ -724,21 +697,8 @@ export default class App extends React.Component {
           this.setState({ categoryPickerQuery: '' });
         }
       }));
-    const noteSuggestions = (() => {
-      if (!s.noteSuggestionsOpen || !s.addNote.trim()) return [];
-      const seen = new Set();
-      return s.expenses
-        .map((expense, index) => ({ expense, index, note: (expense.note || '').trim() }))
-        .filter(({ note }) => note && fuzzyMatch(s.addNote.trim().toLowerCase(), note.toLowerCase()))
-        .sort((a, b) => b.expense.date.localeCompare(a.expense.date) || a.index - b.index)
-        .filter(({ note }) => {
-          const key = note.toLowerCase();
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        })
-        .map(({ note }) => note);
-    })();
+    const noteSuggestions =
+      s.showAdd && s.noteSuggestionsOpen ? this._selectNoteSuggestions(s.expenses, s.addNote) : [];
     const isSettings = s.screen === 'settings';
     const isHome = s.screen === 'home';
     const isGraph = s.screen === 'graph';
@@ -791,7 +751,15 @@ export default class App extends React.Component {
                   onOpenDeleteAll={this.openDeleteAll}
                 />
               )}
-              {isHome && <LedgerScreen swipeTick={s.swipeTick} anim={v.contentAnim} v={v} t={t} />}
+              {isHome && (
+                <LedgerScreen
+                  swipeTick={s.swipeTick}
+                  anim={v.contentAnim}
+                  groupingOptions={v.groupingOptions}
+                  groupedList={v.groupedList}
+                  t={t}
+                />
+              )}
               {isGraph && (
                 <>
                   <ChartPeriodControls app={this} t={t} hidden={s.searchOpen || v.isSearching} />

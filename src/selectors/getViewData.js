@@ -1,12 +1,22 @@
 import { UI_TEXT } from '../data/i18n.js';
 import { amountBandClass } from '../utils/amountBand.js';
-import { buildAccentToggle, buildPillToggle } from './viewOptions.js';
-import { buildGroupedList } from './ledgerView.js';
+import { buildAccentToggle } from './viewOptions.js';
+import { buildGroupedList, buildGroupingOptions } from './ledgerView.js';
 import { buildPieSegments } from './chartView.js';
 import { buildCategoryPicker } from './categoryPickerView.js';
 import { buildSettingsOptions } from './settingsView.js';
 
-export function buildViewData(app, expenseData = app.getExpenseData()) {
+const directBuilders = {
+  ledger: (app, domain, lang, cur, t) => ({
+    groupedList: buildGroupedList(app, domain.filtered, domain.catById, lang, cur, t),
+    groupingOptions: buildGroupingOptions(app, t)
+  }),
+  chart: (app, domain, cur) => buildPieSegments(app, domain.filtered, domain.catById, cur, domain.total),
+  picker: (app, domain) => buildCategoryPicker(app, domain.catById),
+  settings: (app, t) => buildSettingsOptions(app, t)
+};
+
+export function buildViewData(app, expenseData = app.getExpenseData(), builders = directBuilders, screenOnly = false) {
   const lang = app.state.language;
   const cur = app.state.currency;
   const t = UI_TEXT[lang] || UI_TEXT.en;
@@ -16,14 +26,23 @@ export function buildViewData(app, expenseData = app.getExpenseData()) {
   const isSearching = query.length > 0;
   const hasEntries = filtered.length > 0;
 
-  const groupedList = buildGroupedList(app, filtered, catById, lang, cur, t);
-  const { pieSegments, hoverCat } = buildPieSegments(app, filtered, catById, cur, total);
-  const donutCenterLabel = hoverCat ? app.catLabel(hoverCat.cat) : t.totalSpent;
-  const donutCenterValue = hoverCat
-    ? app.convertAndFormat(hoverCat.amt, cur, false)
-    : app.convertAndFormat(total, cur, false);
-  const donutCenterCurrency = cur;
-  const donutCenterAmountBandClass = hoverCat ? '' : amountBandClass(total);
+  const showLedger = !screenOnly || app.state.screen === 'home';
+  const showChart = !screenOnly || app.state.screen === 'graph';
+  const showSettings = !screenOnly || app.state.screen === 'settings';
+  const showPicker = !screenOnly || app.state.showAdd;
+  const ledger = showLedger ? builders.ledger(app, expenseData, lang, cur, t) : undefined;
+
+  let chart;
+  if (showChart) {
+    const { pieSegments, hoverCat } = builders.chart(app, expenseData, cur);
+    chart = {
+      pieSegments,
+      donutCenterLabel: hoverCat ? app.catLabel(hoverCat.cat) : t.totalSpent,
+      donutCenterValue: app.convertAndFormat(hoverCat ? hoverCat.amt : total, cur, false),
+      donutCenterCurrency: cur,
+      donutCenterAmountBandClass: hoverCat ? '' : amountBandClass(total)
+    };
+  }
 
   const periods = buildAccentToggle(
     [
@@ -37,55 +56,13 @@ export function buildViewData(app, expenseData = app.getExpenseData()) {
     { activeBorderWidth: 2.5, activeShadowWidth: 3, includeScale: true }
   );
 
-  const { listGrouping, dateSortDir, categorySortDir, ungroupedSortDir } = app.state;
-  const groupingOptionsBase = [
-    { id: 'date', label: t.date, direction: dateSortDir },
-    { id: 'category', label: t.category, direction: categorySortDir },
-    { id: 'none', label: t.amount, direction: ungroupedSortDir }
-  ].map((o) => ({ ...o, active: o.id === listGrouping }));
-  const groupingOptions = buildAccentToggle(groupingOptionsBase, listGrouping, (id) => () => app.setListGrouping(id), {
-    activeBorderWidth: 2,
-    activeShadowWidth: 2,
-    includeScale: false
-  });
-
-  const { categoriesForPicker, selectedCatObj, selectedCatLabel } = buildCategoryPicker(app, catById);
-
-  const languageOptions = buildPillToggle(
-    [
-      { id: 'en', label: 'EN' },
-      { id: 'sr', label: 'СР' },
-      { id: 'ru', label: 'РУ' }
-    ],
-    lang,
-    (id) => () => app.setLanguage(id)
-  );
-
-  const currencyOptions = buildPillToggle(
-    [
-      { id: 'RSD', label: 'RSD' },
-      { id: 'EUR', label: '€ EUR' },
-      { id: 'USD', label: '$ USD' },
-      { id: 'RUB', label: '₽ RUB' },
-      { id: 'CNY', label: '¥ CNY' }
-    ],
-    cur,
-    (id) => () => app.setCurrency(id)
-  );
+  const picker = showPicker ? builders.picker(app, expenseData) : undefined;
 
   const deleteModalId = app.state.deleteModalId;
   const deleteEntry = deleteModalId ? app.state.expenses.find((e) => e.id === deleteModalId) : null;
   const deleteCat = deleteEntry ? catById[deleteEntry.categoryId] || { id: 'other', name: 'Other' } : null;
 
-  const settingsOptions = buildSettingsOptions(app, t);
-  const rateOptions = ['USD', 'EUR', 'RUB', 'CNY'].map((code) => ({
-    code,
-    value: Object.prototype.hasOwnProperty.call(app.state.rateInputs || {}, code)
-      ? app.state.rateInputs[code]
-      : (1 / app.state.rates[code]).toFixed(2),
-    onChange: (e) => app.setRate(code, e),
-    onBlur: () => app.finishRateEditing(code)
-  }));
+  const settingsOptions = showSettings ? builders.settings(app, t) : undefined;
 
   return {
     lang,
@@ -95,23 +72,13 @@ export function buildViewData(app, expenseData = app.getExpenseData()) {
     isSearching,
     filtered,
     hasEntries,
-    groupedList,
-    pieSegments,
+    ...ledger,
+    ...chart,
     periods,
-    groupingOptions,
-    donutCenterLabel,
-    donutCenterValue,
-    donutCenterCurrency,
-    donutCenterAmountBandClass,
-    categoriesForPicker,
-    selectedCatObj,
-    selectedCatLabel,
-    languageOptions,
-    currencyOptions,
+    ...picker,
     deleteEntry,
     deleteCat,
     ...settingsOptions,
-    rateOptions,
     contentAnim:
       app.state.lastAction === 'toHome'
         ? 'cbLedgerIn 0.55s cubic-bezier(.22,1,.36,1)'
@@ -139,8 +106,6 @@ const VIEW_STATE_KEYS = [
   'categorySortDir',
   'ungroupedSortDir',
   'hoverCatId',
-  'swipingRowId',
-  'swipeRowOffset',
   'lastAddedId',
   'addCategoryId',
   'deleteModalId',
@@ -148,16 +113,70 @@ const VIEW_STATE_KEYS = [
   'swipeDir'
 ];
 
-export function createViewDataSelector() {
+function memoizeBuilder(build, dependenciesFor) {
   let previous;
   let result;
-  return (app) => {
+  return (...args) => {
+    const dependencies = dependenciesFor(...args);
+    if (!previous || dependencies.some((value, index) => value !== previous[index])) {
+      result = build(...args);
+      previous = dependencies;
+    }
+    return result;
+  };
+}
+
+export function createViewDataSelector() {
+  const builders = {
+    ledger: memoizeBuilder(directBuilders.ledger, (app, domain) => [
+      domain,
+      app.state.language,
+      app.state.currency,
+      app.state.rates,
+      app.state.numberFormat,
+      app.state.listGrouping,
+      app.state.dateSortDir,
+      app.state.categorySortDir,
+      app.state.ungroupedSortDir,
+      app.state.hoverCatId,
+      app.state.lastAddedId
+    ]),
+    chart: memoizeBuilder(directBuilders.chart, (app, domain) => [
+      domain,
+      app.state.language,
+      app.state.currency,
+      app.state.rates,
+      app.state.numberFormat,
+      app.state.hoverCatId
+    ]),
+    picker: memoizeBuilder(directBuilders.picker, (app) => [
+      app.state.categories,
+      app.state.language,
+      app.state.addCategoryId
+    ]),
+    settings: memoizeBuilder(directBuilders.settings, (app) => [
+      app.state.language,
+      app.state.currency,
+      app.state.numberFormat,
+      app.state.rates,
+      app.state.rateInputs
+    ])
+  };
+  let previous;
+  let result;
+  return (app, screenOnly = false) => {
     // Domain identity includes categories, expenses, normalized search, language,
     // and freshly calculated calendar bounds, even when React state is unchanged.
     const domain = app.getExpenseData();
-    const dependencies = [domain, ...VIEW_STATE_KEYS.map((key) => app.state[key])];
+    const dependencies = [
+      domain,
+      screenOnly,
+      screenOnly && app.state.screen,
+      screenOnly && app.state.showAdd,
+      ...VIEW_STATE_KEYS.map((key) => app.state[key])
+    ];
     if (!previous || dependencies.some((value, i) => value !== previous[i])) {
-      result = buildViewData(app, domain);
+      result = buildViewData(app, domain, builders, screenOnly);
       previous = dependencies;
     }
     return result;

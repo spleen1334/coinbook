@@ -28,6 +28,46 @@ describe('cached real App view models', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('builds only visible screen models and reuses ledger data when opening the picker', () => {
+    const app = realApp();
+    const formatter = vi.spyOn(app, 'convertAndFormatParts');
+    const ledger = app.getViewData(true);
+    expect(ledger.groupedList).toBeDefined();
+    expect(ledger.pieSegments).toBeUndefined();
+    expect(ledger.rateOptions).toBeUndefined();
+    expect(ledger.categoriesForPicker).toBeUndefined();
+    expect(formatter).toHaveBeenCalledTimes(3);
+    app.state = { ...app.state, showAdd: true, addCategoryId: 'constructor' };
+    const editor = app.getViewData(true);
+    expect(editor.categoriesForPicker).toBeDefined();
+    expect(editor.groupedList).toBe(ledger.groupedList);
+    expect(formatter).toHaveBeenCalledTimes(3);
+    app.state = { ...app.state, screen: 'graph', showAdd: false };
+    const chart = app.getViewData(true);
+    expect(chart.groupedList).toBeUndefined();
+    expect(chart.pieSegments).toHaveLength(2);
+    expect(formatter).toHaveBeenCalledTimes(5);
+  });
+
+  it('does not reformat a 5000-entry ledger when opening settings or the expense editor', () => {
+    const app = realApp();
+    app.state.expenses = Array.from({ length: 5000 }, (_, i) => ({
+      id: String(i),
+      amount: 1,
+      date: '2026-01-01',
+      categoryId: 'food',
+      note: ''
+    }));
+    const formatter = vi.spyOn(app, 'convertAndFormatParts');
+    app.getViewData(true);
+    expect(formatter).toHaveBeenCalledTimes(5000);
+    app.state = { ...app.state, showAdd: true, addCategoryId: 'food' };
+    app.getViewData(true);
+    app.state = { ...app.state, screen: 'settings', showAdd: false };
+    app.getViewData(true);
+    expect(formatter).toHaveBeenCalledTimes(5000);
+  });
+
   it('reuses models with zero extra formatter calls on animation/toast frames', () => {
     const app = realApp();
     const formatter = vi.spyOn(app, 'convertAndFormat');
@@ -54,8 +94,6 @@ describe('cached real App view models', () => {
     ['categorySortDir', 'asc'],
     ['ungroupedSortDir', 'asc'],
     ['hoverCatId', 'food'],
-    ['swipingRowId', 'a'],
-    ['swipeRowOffset', 20],
     ['lastAddedId', 'a'],
     ['addCategoryId', 'constructor'],
     ['deleteModalId', 'a'],

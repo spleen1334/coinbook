@@ -4,7 +4,7 @@
 // manifest/font tags in the built HTML, and every asset reference correctly
 // rewritten under the configured base path.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -70,11 +70,18 @@ for (const { label, basePath } of targets) {
     fail(`expected exactly one manifest link, found ${manifestLinkCount}`);
   }
 
-  const fontStylesheetCount = countOccurrences(html, /fonts\.googleapis\.com\/css2[^"]*"\s*rel="stylesheet"/g);
-  if (fontStylesheetCount === 1) {
-    pass('exactly one Google Fonts stylesheet link (no duplicate)');
+  if (/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(html)) {
+    fail('HTML still requests remote fonts');
   } else {
-    fail(`expected exactly one font stylesheet link, found ${fontStylesheetCount}`);
+    pass('HTML uses bundled fonts');
+  }
+
+  const fontAssets = readdirSync(join(DIST, 'assets')).filter((name) => /\.woff2?$/.test(name));
+  const worker = readFileSync(join(DIST, 'sw.js'), 'utf8');
+  if (fontAssets.length && fontAssets.every((name) => worker.includes(name))) {
+    pass(`all ${fontAssets.length} bundled font assets are precached`);
+  } else {
+    fail('missing bundled or precached font assets');
   }
 
   const srcHrefValues = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]

@@ -91,7 +91,7 @@ coinbook-pwa/
 - App submission/reload round trips, imported category labels, and unsuccessful-save feedback (`App.test.js`)
 - Expense search, grouping/sort order, totals, and cache invalidation, including calendar rollover (`selectors/`)
 
-There is no CI — `npm run check` (or just `npm test`) is the local gate before deploying. `npm run verify:pwa` additionally builds the app for both the root and `/coinbook/` base paths and checks the PWA artifacts (manifest, service worker, icons, no duplicate manifest/font tags, correctly-rooted asset paths).
+There is no CI — `npm run check` (or just `npm test`) is the local gate before deploying. `npm run verify:pwa` additionally builds the app for both the root and `/coinbook/` base paths and checks the PWA artifacts (manifest, service worker, icons, no duplicate manifest tags, locally bundled precached fonts, correctly-rooted asset paths).
 
 ## Documentation
 

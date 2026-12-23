@@ -23,6 +23,8 @@
     "check": "npm run format:check && npm run lint && npm run test && npm run verify:pwa"
   },
   "dependencies": {
+    "@fontsource/courier-prime": "^5.3.1",
+    "@fontsource/special-elite": "^5.3.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   },
