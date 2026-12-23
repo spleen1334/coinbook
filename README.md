@@ -51,7 +51,10 @@ coinbook-pwa/
     App.jsx               Class app shell: state, persistence hookup, event handlers, screen orchestration
     selectors/             Pure expense selection and per-App cached view models
     components/            Mostly presentational screens and shared UI pieces; AddSheet owns transient viewport/focus UI state
-    App.css                Global styles and animations
+    App.css                Ordered stylesheet imports
+    styles/                Global, screen, and animation styles
+    domain/                Pure expense operations
+    hooks/                 Transient sheet viewport behavior
     data/                  Static categories, translations, seed entries
     persistence/            IndexedDB/localStorage load/save + validation of stored records
     importExport/           JSON/CSV import-export and category merge helpers

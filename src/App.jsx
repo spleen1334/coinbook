@@ -8,15 +8,9 @@ import { ChartPeriodControls } from './components/ChartPeriodControls.jsx';
 import { SettingsScreen } from './components/SettingsScreen.jsx';
 import { AddSheet } from './components/AddSheet.jsx';
 import { isoOf } from './utils/date.js';
-import { generateRecurringDates, getDefaultRecurrenceEnd, isValidRecurrenceFrequency } from './utils/recurrence.js';
-import {
-  ImportError,
-  isValidDateString,
-  MAX_NOTE_LENGTH,
-  normalizeCategoryName,
-  normalizeAmount,
-  normalizeNote
-} from './utils/validate.js';
+import { getDefaultRecurrenceEnd } from './utils/recurrence.js';
+import { buildExpenseEntries, validateExpenseSubmission } from './domain/expenseSubmission.js';
+import { ImportError, normalizeCategoryName } from './utils/validate.js';
 import { getRange as getRange$, getPeriodLabel as getPeriodLabel$ } from './utils/period.js';
 import {
   convertAndFormat as convertAndFormat$,
@@ -28,6 +22,7 @@ import { fuzzyMatch } from './utils/search.js';
 import { hashCatColor } from './utils/coin.js';
 import {
   DEFAULT_RATES,
+  PERSISTED_STATE_KEYS,
   SAVE_CONFLICT,
   createPersistenceSession,
   loadPersistedState,
@@ -194,17 +189,7 @@ export default class App extends React.Component {
       s.persistenceSession === this._persistence &&
       prev.persistenceSession === s.persistenceSession &&
       !s.persistenceConflict &&
-      (prev.expenses !== s.expenses ||
-        prev.categories !== s.categories ||
-        prev.language !== s.language ||
-        prev.currency !== s.currency ||
-        prev.rates !== s.rates ||
-        prev.numberFormat !== s.numberFormat ||
-        prev.listGrouping !== s.listGrouping ||
-        prev.period !== s.period ||
-        prev.dateSortDir !== s.dateSortDir ||
-        prev.categorySortDir !== s.categorySortDir ||
-        prev.ungroupedSortDir !== s.ungroupedSortDir)
+      PERSISTED_STATE_KEYS.some((key) => prev[key] !== s[key])
     ) {
       this.saveCurrentState();
     }
@@ -607,42 +592,14 @@ export default class App extends React.Component {
     }));
 
   submitAdd = () => {
-    const { addDate: date, addNote, addRecurring, addRecurrenceEnd, addRecurrenceFrequency, editingId } = this.state;
-    const text = UI_TEXT[this.state.language] || UI_TEXT.en;
-    const amt = normalizeAmount(this.state.addAmount, null);
-    if (amt === null || amt <= 0) {
-      this.showToast(text.invalidAmountToast, 'error');
+    const text = this.getText();
+    const submission = validateExpenseSubmission(this.state);
+    if (submission.error) {
+      this.showToast(text[submission.error], 'error');
       return;
     }
-    if (!isValidDateString(date)) {
-      this.showToast(text.invalidDateToast, 'error');
-      return;
-    }
-    if (typeof addNote === 'string' && addNote.trim().length > MAX_NOTE_LENGTH) {
-      this.showToast(text.noteTooLongToast, 'error');
-      return;
-    }
-    const note = normalizeNote(addNote);
-    let dates = [date];
-    if (addRecurring) {
-      if (
-        !isValidRecurrenceFrequency(addRecurrenceFrequency) ||
-        !isValidDateString(addRecurrenceEnd) ||
-        addRecurrenceEnd < date
-      ) {
-        this.showToast(text.invalidRecurrenceToast, 'error');
-        return;
-      }
-      dates = generateRecurringDates(date, addRecurrenceEnd, addRecurrenceFrequency);
-      if (dates === null) {
-        this.showToast(text.recurrenceTooLargeToast, 'error');
-        return;
-      }
-      if (!dates.length) {
-        this.showToast(text.invalidRecurrenceToast, 'error');
-        return;
-      }
-    }
+    const { date, amt, note } = submission;
+    const { editingId } = this.state;
     this.requestExpenseTotalReplay();
     if (editingId) {
       const editId = editingId;
@@ -658,23 +615,7 @@ export default class App extends React.Component {
       }));
       playChaChing();
     } else {
-      const tick = Date.now();
-      const recurrence = this.state.addRecurring
-        ? {
-            seriesId: 'r' + tick,
-            frequency: this.state.addRecurrenceFrequency,
-            startDate: date,
-            endDate: this.state.addRecurrenceEnd
-          }
-        : null;
-      const entries = dates.map((expenseDate, index) => ({
-        id: 'e' + tick + (recurrence ? '_' + index : ''),
-        amount: amt,
-        date: expenseDate,
-        categoryId: this.state.addCategoryId,
-        note,
-        ...(recurrence ? { recurrence } : {})
-      }));
+      const entries = buildExpenseEntries(this.state, submission);
       this._saveSuccessMessage = this.convertAndFormat(amt, this.state.currency) + ' ' + text.addedToast;
       this.setState((s) => ({
         expenses: [...entries, ...s.expenses],

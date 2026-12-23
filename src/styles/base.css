@@ -1,0 +1,35 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  font-family: 'Courier Prime', monospace;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(44, 36, 22, 0.35) transparent;
+}
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(44, 36, 22, 0.35);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(44, 36, 22, 0.55);
+}
+
+a {
+  color: #b5432e;
+}
+a:hover {
+  color: #7a2a1c;
+}

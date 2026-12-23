@@ -321,20 +321,22 @@ async function saveSnapshot(state, session) {
   }
 }
 
+export const PERSISTED_STATE_KEYS = [
+  'expenses',
+  'categories',
+  'language',
+  'currency',
+  'rates',
+  'numberFormat',
+  'listGrouping',
+  'period',
+  'dateSortDir',
+  'categorySortDir',
+  'ungroupedSortDir'
+];
+
 export function pickPersistedState(state) {
-  return {
-    expenses: state.expenses,
-    categories: state.categories,
-    language: state.language,
-    currency: state.currency,
-    rates: state.rates,
-    numberFormat: state.numberFormat,
-    listGrouping: state.listGrouping,
-    period: state.period,
-    dateSortDir: state.dateSortDir,
-    categorySortDir: state.categorySortDir,
-    ungroupedSortDir: state.ungroupedSortDir
-  };
+  return Object.fromEntries(PERSISTED_STATE_KEYS.map((key) => [key, state[key]]));
 }
 
 export function savePersistedStateAsync(state, session) {
