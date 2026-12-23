@@ -8,7 +8,7 @@ export function AppHeader({ app, s, v, t, searchButtonRef }) {
   const isSettings = s.screen === 'settings';
   const notSettings = !isSettings;
   const isGraph = s.screen === 'graph';
-  const notSearching = !v.isSearching;
+  const notSearching = !s.searchOpen && !v.isSearching;
   const showChartNav = notSettings && isGraph;
   const showTicket = notSettings && !isGraph;
   const periodRowClass = isGraph ? 'cb-period-row cb-period-row-graph' : 'cb-period-row';
@@ -80,14 +80,6 @@ export function AppHeader({ app, s, v, t, searchButtonRef }) {
 
       {notSettings && (
         <>
-          {v.isSearching && (
-            <div style={{ textAlign: 'center', padding: '10px 0 4px' }}>
-              <div style={{ fontSize: 11, letterSpacing: 1, color: '#8a7355' }}>
-                {v.filtered.length} {v.filtered.length === 1 ? 'result' : 'results'} for "{s.searchQuery}"
-              </div>
-            </div>
-          )}
-
           {notSearching && (
             <>
               <div className={periodRowClass}>

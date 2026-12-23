@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import { build, preview } from 'vite';
+
+const root = await mkdtemp(join(tmpdir(), 'coinbook-mobile-'));
+let server;
+let browser;
+
+async function openLedger(context, url) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(url);
+  await page.locator('.cb-splash').waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Add expense' }).waitFor();
+  return { page, errors };
+}
+
+async function assertPhoneFits(page, width) {
+  const bounds = await page.locator('.cb-phone').boundingBox();
+  assert.ok(bounds, 'phone is visible');
+  assert.ok(bounds.width <= width + 1, 'phone fits viewport');
+  assert.ok(Math.abs(bounds.x - (width - bounds.width) / 2) <= 1, 'phone stays centered');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow');
+}
+
+async function addExpense(page, amount, note) {
+  await page.getByRole('button', { name: 'Add expense' }).click();
+  await page.locator('#cb-expense-amount').fill(String(amount));
+  await page.locator('#cb-expense-memo').fill(note);
+  await page.locator('#cb-expense-amount').focus();
+  await page.getByRole('button', { name: 'STAMP IT IN' }).click();
+  await page.locator('.cb-sheet').waitFor({ state: 'hidden' });
+}
+
+async function checkPhone(url, viewport) {
+  const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const { page, errors } = await openLedger(context, url);
+  try {
+    await assertPhoneFits(page, viewport.width);
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.evaluate(() => document.fonts.ready);
+    const note = 'Unique mobile smoke entry';
+    await addExpense(page, 42.15, note);
+    await page.locator('.cb-toast-success').waitFor();
+
+    await page.getByRole('button', { name: 'Search', exact: true }).tap();
+    await page.getByRole('searchbox', { name: 'Search expenses' }).fill(note);
+    const row = page.getByRole('button', { name: /Edit entry.*Unique mobile smoke entry/ });
+    await row.waitFor();
+    assert.equal(await page.locator('.cb-row-edit').count(), 1);
+    await row.tap();
+    await page.locator('#cb-expense-amount').fill('43.25');
+    await page.getByRole('button', { name: 'SAVE CHANGES' }).tap();
+    await page.locator('.cb-sheet').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    await page.locator('.cb-search-popup').waitFor({ state: 'hidden' });
+
+    await page.getByRole('button', { name: 'Chart', exact: true }).tap();
+    const food = page.locator('.cb-legend-row').filter({ hasText: 'Food' });
+    await food.tap();
+    assert.equal(await food.getAttribute('aria-pressed'), 'true');
+    await food.tap();
+    assert.equal(await food.getAttribute('aria-pressed'), 'false');
+    await food.tap();
+    await page.getByRole('button', { name: 'View entries' }).tap();
+    await page.locator('.cb-category-filter').waitFor();
+    assert.ok((await page.locator('.cb-row-category').allTextContents()).every((label) => label.includes('Food')));
+    await page.getByRole('button', { name: 'Clear category filter' }).tap();
+
+    const swipeRow = page.locator('.cb-row').filter({ hasText: note });
+    await swipeRow.scrollIntoViewIfNeeded();
+    const bounds = await swipeRow.boundingBox();
+    const cdp = await context.newCDPSession(page);
+    const x = Math.floor(bounds.x + bounds.width * 0.8);
+    const y = Math.floor(bounds.y + bounds.height / 2);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 80, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.getByRole('dialog', { name: 'Void this entry?' }).waitFor();
+    await page.getByRole('button', { name: 'No', exact: true }).tap();
+    await cdp.detach();
+
+    await page.getByRole('button', { name: 'Add expense' }).tap();
+    await page.locator('#cb-expense-amount').fill('10');
+    await page.getByRole('button', { name: 'RECURRING PAYMENT' }).tap();
+    const start = await page.locator('#cb-expense-date').inputValue();
+    await page.locator('#cb-expense-end').fill(start);
+    assert.match(await page.locator('.cb-recurrence-preview').textContent(), /Occurrences: 1.*10\.00/);
+    await page.locator('#cb-expense-memo').focus();
+    // Headless Chromium has no OS keyboard. Shrinking the viewport exercises the
+    // Visual Viewport resize and focused-field scroll behavior.
+    await page.setViewportSize({ ...viewport, height: 420 });
+    await page.waitForFunction(() => {
+      const input = document.activeElement;
+      if (input?.id !== 'cb-expense-memo') return false;
+      const rect = input.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= (window.visualViewport?.height || innerHeight) + 1;
+    });
+    await page.setViewportSize(viewport);
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    await page.locator('.cb-sheet').waitFor({ state: 'hidden' });
+
+    await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+    const [backup] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Export JSON', exact: true }).click()
+    ]);
+    const backupPath = await backup.path();
+    const data = JSON.parse(await readFile(backupPath, 'utf8'));
+    assert.ok(data.expenses.some((expense) => expense.note === note && expense.amount === 43.25));
+    await page.locator('input[accept="application/json,.json"]').setInputFiles(backupPath);
+    await page.getByRole('button', { name: 'Ledger', exact: true }).tap();
+    await page.getByRole('button', { name: 'Search', exact: true }).tap();
+    await page.getByRole('searchbox', { name: 'Search expenses' }).fill(note);
+    await page.waitForFunction(() => document.querySelectorAll('.cb-row-edit').length === 2);
+
+    await page.waitForFunction(
+      (memo) =>
+        new Promise((resolve) => {
+          const request = indexedDB.open('coinbook_v1_state', 1);
+          request.onerror = () => resolve(false);
+          request.onsuccess = () => {
+            const db = request.result;
+            const tx = db.transaction('snapshots', 'readonly');
+            const snapshot = tx.objectStore('snapshots').get('coinbook_v1_state');
+            snapshot.onsuccess = () =>
+              resolve(snapshot.result?.expenses.filter((entry) => entry.note === memo).length === 2);
+            snapshot.onerror = () => resolve(false);
+            tx.oncomplete = () => db.close();
+            tx.onabort = () => db.close();
+          };
+        }),
+      note
+    );
+    await context.setOffline(true);
+    await page.reload();
+    await page.locator('.cb-splash').waitFor({ state: 'hidden' });
+    await assertPhoneFits(page, viewport.width);
+    await page.getByRole('button', { name: 'Search', exact: true }).tap();
+    await page.getByRole('searchbox', { name: 'Search expenses' }).fill(note);
+    await page.waitForFunction(() => document.querySelectorAll('.cb-row-edit').length === 2);
+    assert.ok(
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        const courier = await document.fonts.load('12px "Courier Prime"');
+        const elite = await document.fonts.load('12px "Special Elite"');
+        return (
+          courier.length > 0 && elite.length > 0 && [...courier, ...elite].every((face) => face.status === 'loaded')
+        );
+      })
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      `✓ ${viewport.width}×${viewport.height}: search/edit, chart drill-down, swipe, recurrence preview, viewport resize, restore and offline reload`
+    );
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkSaveFailure(url) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await context.addInitScript(() => {
+    window.coinbookFailSave = true;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (window.coinbookFailSave) throw new DOMException('Simulated write failure', 'QuotaExceededError');
+      return put.apply(this, args);
+    };
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (...args) {
+      if (window.coinbookFailSave) throw new DOMException('Simulated write failure', 'QuotaExceededError');
+      return setItem.apply(this, args);
+    };
+  });
+  const { page, errors } = await openLedger(context, url);
+  try {
+    await addExpense(page, 12, 'Retry smoke entry');
+    await page.locator('.cb-save-warning').waitFor();
+    await page.locator('.cb-toast-error').waitFor({ state: 'hidden' });
+    assert.ok(await page.locator('.cb-save-warning').isVisible());
+    await page.evaluate(() => {
+      window.coinbookFailSave = false;
+    });
+    await page.getByRole('button', { name: 'Retry save' }).tap();
+    await page.locator('.cb-save-warning').waitFor({ state: 'hidden' });
+    await page.reload();
+    await page.locator('.cb-splash').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: /Edit entry.*Retry smoke entry/ }).waitFor();
+    assert.deepEqual(errors, []);
+    console.log('✓ Save failure remains visible and Retry persists the ledger');
+  } finally {
+    await context.close();
+  }
+}
+
+try {
+  await build({ build: { outDir: root, emptyOutDir: true } });
+  server = await preview({ build: { outDir: root }, preview: { host: '127.0.0.1', port: 0 } });
+  const address = server.httpServer.address();
+  const url = `http://127.0.0.1:${address.port}/`;
+  browser = await chromium.launch();
+  await checkPhone(url, { width: 390, height: 844 });
+  await checkPhone(url, { width: 320, height: 640 });
+  await checkSaveFailure(url);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const { page } = await openLedger(context, url);
+  await assertPhoneFits(page, 1280);
+  assert.ok((await page.locator('.cb-phone').boundingBox()).width <= 500);
+  await context.close();
+  console.log('✓ Desktop browser retains centered portrait phone shell');
+} finally {
+  await browser?.close();
+  await new Promise((resolve) => (server ? server.httpServer.close(resolve) : resolve()));
+  await rm(root, { recursive: true, force: true });
+}

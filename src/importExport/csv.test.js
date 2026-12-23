@@ -97,3 +97,10 @@ describe('parseCsvImport', () => {
     expect(merged.find((c) => c.name === 'Travel').favorite).toBe(false);
   });
 });
+
+it('uses the same normalized category name for merging and expense assignment', () => {
+  const name = 'x'.repeat(101);
+  const result = parseCsvImport(`date,category,amount,note\n2026-01-01,${name},10,`, []);
+  expect(result.categories[0].name).toHaveLength(100);
+  expect(result.expenses[0].categoryId).toBe(result.categories[0].id);
+});

@@ -25,6 +25,7 @@ npm run format:check
 npm run fix           # lint:fix + format; routine automatic repairs
 npm run test          # Vitest, run once
 npm run test:watch    # Vitest, watch mode
+npm run verify:mobile # browser smoke tests (requires Playwright Chromium)
 npm run verify:pwa    # builds root + /coinbook/ base paths, checks PWA artifacts
 npm run check         # format:check + lint + test + verify:pwa — the full local gate
 ```
@@ -45,13 +46,17 @@ coinbook-pwa/
   vitest.config.js        Vitest config (src/**/*.test.js)
   scripts/
     verify-pwa-build.mjs  Builds both base paths, checks manifest/SW/icons/asset paths
+    verify-mobile.mjs     Mobile browser, storage recovery, and offline smoke tests
   public/icons/          PWA icons
   src/
     main.jsx             React root
     App.jsx               Class app shell: state, persistence hookup, event handlers, screen orchestration
     selectors/             Pure expense selection and per-App cached view models
     components/            Mostly presentational screens and shared UI pieces; AddSheet owns transient viewport/focus UI state
-    App.css                Global styles and animations
+    App.css                Ordered stylesheet imports
+    styles/                Global, screen, and animation styles
+    domain/                Pure expense operations
+    hooks/                 Transient sheet viewport behavior
     data/                  Static categories, translations, seed entries
     persistence/            IndexedDB/localStorage load/save + validation of stored records
     importExport/           JSON/CSV import-export and category merge helpers
@@ -60,19 +65,19 @@ coinbook-pwa/
   docs/deployment.md      GitHub Pages and PWA deployment notes
 ```
 
-`App.jsx` owns state, lifecycle, and event handlers. Pure filtering and totals live in `selectors/expenseData.js`; `selectors/getViewData.js` builds the render models. Per-App caches reuse results across animation and toast updates. Keep state updates immutable and update `VIEW_STATE_KEYS` plus its invalidation tests when a view model starts reading another state field. Calendar bounds are recalculated on access. `AddSheet` and `SettingsScreen` take focused props/callbacks; several shell and modal components still receive app, state, or view-model objects.
+`App.jsx` owns state, lifecycle, and event handlers. Pure filtering and totals live in `selectors/expenseData.js`; `selectors/getViewData.js` builds the render models. Per-App caches reuse results across animation and toast updates, and only the active screen and open editor build expensive view models. Ledger swipe state is local to the active row. Keep state updates immutable and update `VIEW_STATE_KEYS` plus its invalidation tests when a view model starts reading another state field. Calendar bounds are recalculated on access. Memo suggestions are indexed by expense history and capped at twelve matches. `AddSheet` and `SettingsScreen` take focused props/callbacks; several shell and modal components still receive app, state, or view-model objects.
 
 ## Data and storage
 
-- Saves try IndexedDB first, with a `localStorage` fallback under the same `coinbook_v1_state` key when the browser can safely coordinate writes across tabs. On load, a fallback takes precedence when it descends from the current IndexedDB snapshot or both copies are from an older unversioned release. The next successful IndexedDB save migrates it back; fallback cleanup happens only after the write commits. If another tab has saved newer data, the app stops saving in this tab and asks you to export unsaved changes from Settings before reloading. Other save failures show an export reminder.
-- If the app can't establish which saved snapshot to trust, it shows Retry instead of opening the demo ledger. It doesn't save anything until loading succeeds.
+- Saves try IndexedDB first, with a `localStorage` fallback under the same `coinbook_v1_state` key when the browser can safely coordinate writes across tabs. On load, a fallback takes precedence when it descends from the current IndexedDB snapshot or both copies are from an older unversioned release. The next successful IndexedDB save migrates it back; fallback cleanup happens only after the write commits. If another tab has saved newer data, the app stops saving in this tab and asks you to export unsaved changes from Settings before reloading. Other save failures keep a warning visible with retry and JSON export controls.
+- If the app can't establish which saved snapshot to trust, it shows Retry instead of opening the demo ledger. It doesn't save anything until loading succeeds. Legacy partial snapshots without an expenses array open an empty ledger; demo entries appear only when storage is confirmed empty.
 - Stored state includes expenses, categories, language, currency, rates, number format, list grouping, sort directions, and selected period.
 - Add/edit submissions validate amounts, dates, recurrence settings, and the 300-character note limit before changing expenses. Amounts are rounded to two decimal places, matching reload normalization; invalid submissions keep the sheet open. Stored display settings are validated and partial number formats receive defaults.
 - Every persisted expense/category record is validated on load (`src/utils/validate.js` + `src/persistence/localState.js`): invalid dates, non-positive amounts, and unrecognized colors are dropped or self-healed rather than trusted as-is.
 - Category colors are derived deterministically from the category name (`hashCatColor` in `src/utils/coin.js`), not from array position — the same name always produces the same color, and previously auto-colored or corrupted colors self-heal on the next load.
 - JSON export intentionally includes only `{ categories, expenses }`.
 - CSV import/export columns are `date,category,amount,note`.
-- JSON and CSV imports are limited to 10 MiB per file. Recurring schedules are limited to 520 occurrences. Files and schedules above these limits are rejected in full.
+- JSON and CSV imports above 10 MiB require confirmation so large exported ledgers can still be restored. Recurring schedules are limited to 520 occurrences; larger schedules are rejected in full.
 - Imports require valid `YYYY-MM-DD` expense dates. CSV amounts and JSON amount strings must use digits with an optional `.` followed by fractional digits (e.g. `12.50`); surrounding whitespace is ignored. Commas, signs, and exponents are not accepted in amount strings. JSON numbers may use exponent notation. Amounts must be positive, no greater than 1 trillion, and round to at least `0.01`. An invalid expense rejects the entire file.
 
 ## Testing
@@ -88,7 +93,9 @@ coinbook-pwa/
 - App submission/reload round trips, imported category labels, and unsuccessful-save feedback (`App.test.js`)
 - Expense search, grouping/sort order, totals, and cache invalidation, including calendar rollover (`selectors/`)
 
-There is no CI — `npm run check` (or just `npm test`) is the local gate before deploying. `npm run verify:pwa` additionally builds the app for both the root and `/coinbook/` base paths and checks the PWA artifacts (manifest, service worker, icons, no duplicate manifest/font tags, correctly-rooted asset paths).
+There is no CI — `npm run check` (or just `npm test`) is the local gate before deploying. `npm run verify:pwa` additionally builds the app for both the root and `/coinbook/` base paths and checks the PWA artifacts (manifest, service worker, icons, no duplicate manifest tags, locally bundled precached fonts, correctly-rooted asset paths).
+
+For browser smoke tests, install Chromium once with `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install --only-shell chromium`, then run `npm run verify:mobile`. The script uses a fresh temporary build and isolated browser contexts for 390×844, 320×640 and desktop shell checks. It exercises search/edit, chart filtering, touch swipes, recurrence previews, viewport resizing, backup restore, offline reload and failed-save recovery.
 
 ## Documentation
 
@@ -101,4 +108,4 @@ There is no CI — `npm run check` (or just `npm test`) is the local gate before
 - Formatting uses Prettier: single quotes, semicolons, no trailing commas, 120-character print width.
 - Accessibility (keyboard navigation, dialog semantics, accessible chart alternatives) is a known gap, intentionally deferred — see `plan.md`.
 - GitHub Pages project builds require `VITE_BASE_PATH=/coinbook/`; see deployment docs for root/custom-domain notes.
-- Dependency audit on 2026-11-05: production dependencies have no reported vulnerabilities. Six low/moderate build-tool findings remain in the PWA/Workbox chain (`deepmerge`, `glob`, `minimatch`, and dependent packages). No compatible complete fix was demonstrated; the suggested PWA downgrade and unverified overrides were intentionally avoided. Recheck upstream fixes before the next dependency update.
+- Dependency audit on 2026-12-23: production dependencies have no reported vulnerabilities. Compatible fixes removed the Vite, cross-spawn, semver and Terser advisories. Four moderate build-tool findings remain in the PWA/Workbox chain (`glob`, `minimatch` and dependent packages); the suggested PWA downgrade was avoided.

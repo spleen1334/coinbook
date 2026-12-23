@@ -29,6 +29,9 @@ describe('normalizeAmount', () => {
   it('accepts positive finite numbers and rounds to cents', () => {
     expect(normalizeAmount(42.5)).toBe(42.5);
     expect(normalizeAmount('12.345')).toBe(12.35);
+    expect(normalizeAmount('1.005')).toBe(1.01);
+    expect(normalizeAmount('0.001', null)).toBeNull();
+    expect(normalizeAmount('12oops', null)).toBeNull();
   });
 
   it('rejects non-finite, zero, negative, and absurd values', () => {

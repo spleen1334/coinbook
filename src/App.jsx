@@ -8,8 +8,9 @@ import { ChartPeriodControls } from './components/ChartPeriodControls.jsx';
 import { SettingsScreen } from './components/SettingsScreen.jsx';
 import { AddSheet } from './components/AddSheet.jsx';
 import { isoOf } from './utils/date.js';
-import { generateRecurringDates, getDefaultRecurrenceEnd, isValidRecurrenceFrequency } from './utils/recurrence.js';
-import { ImportError, isValidDateString, MAX_NOTE_LENGTH, normalizeAmount, normalizeNote } from './utils/validate.js';
+import { getDefaultRecurrenceEnd } from './utils/recurrence.js';
+import { buildExpenseEntries, validateExpenseSubmission } from './domain/expenseSubmission.js';
+import { ImportError, normalizeCategoryName } from './utils/validate.js';
 import { getRange as getRange$, getPeriodLabel as getPeriodLabel$ } from './utils/period.js';
 import {
   convertAndFormat as convertAndFormat$,
@@ -21,6 +22,7 @@ import { fuzzyMatch } from './utils/search.js';
 import { hashCatColor } from './utils/coin.js';
 import {
   DEFAULT_RATES,
+  PERSISTED_STATE_KEYS,
   SAVE_CONFLICT,
   createPersistenceSession,
   loadPersistedState,
@@ -28,6 +30,7 @@ import {
 } from './persistence/localState.js';
 import { createTotalAnimator } from './utils/totalAnimator.js';
 import { playChaChing } from './utils/chaChing.js';
+import { createNoteSuggestionSelector } from './selectors/noteSuggestions.js';
 import { createViewDataSelector } from './selectors/getViewData.js';
 import { Splash } from './components/Splash.jsx';
 import { AppHeader } from './components/AppHeader.jsx';
@@ -60,6 +63,7 @@ export default class App extends React.Component {
     super(props);
     this._selectExpenseData = createExpenseDataSelector();
     this._selectViewData = createViewDataSelector();
+    this._selectNoteSuggestions = createNoteSuggestionSelector();
     this._persistence = null;
     this.state = {
       period: 'month',
@@ -75,6 +79,7 @@ export default class App extends React.Component {
       categorySortDir: 'desc',
       ungroupedSortDir: 'desc',
       hoverCatId: null,
+      categoryFilterId: null,
       searchOpen: false,
       searchQuery: '',
       showAdd: false,
@@ -104,13 +109,12 @@ export default class App extends React.Component {
       swipeDir: 0,
       swipeTick: 0,
       lastAction: null,
-      swipingRowId: null,
-      swipeRowOffset: 0,
       sheetClosing: false,
       canInstallApp: false,
       persistenceSession: null,
       failedPersistenceSession: null,
       persistenceConflict: false,
+      persistenceFailed: false,
       categories: buildSeedCategories(),
       expenses: buildSeedExpenses()
     };
@@ -146,6 +150,7 @@ export default class App extends React.Component {
     this._mounted = false;
     this._persistence = null;
     this._pendingSave = null;
+    this._saveSuccessMessage = null;
     if (this._splashFadeTimer) clearTimeout(this._splashFadeTimer);
     if (this._splashTimer) clearTimeout(this._splashTimer);
     if (this._toastTimer) clearTimeout(this._toastTimer);
@@ -185,28 +190,9 @@ export default class App extends React.Component {
       s.persistenceSession === this._persistence &&
       prev.persistenceSession === s.persistenceSession &&
       !s.persistenceConflict &&
-      (prev.expenses !== s.expenses ||
-        prev.categories !== s.categories ||
-        prev.language !== s.language ||
-        prev.currency !== s.currency ||
-        prev.rates !== s.rates ||
-        prev.numberFormat !== s.numberFormat ||
-        prev.listGrouping !== s.listGrouping ||
-        prev.period !== s.period ||
-        prev.dateSortDir !== s.dateSortDir ||
-        prev.categorySortDir !== s.categorySortDir ||
-        prev.ungroupedSortDir !== s.ungroupedSortDir)
+      PERSISTED_STATE_KEYS.some((key) => prev[key] !== s[key])
     ) {
-      const pending = savePersistedStateAsync(s, this._persistence);
-      if (pending !== this._pendingSave) {
-        this._pendingSave = pending;
-        pending.then((saved) => {
-          if (!this._mounted || this._pendingSave !== pending) return;
-          this._pendingSave = null;
-          if (saved === SAVE_CONFLICT) this.setState({ persistenceConflict: true });
-          else if (!saved) this.showToast(this.getText().saveFailedToast, 'error');
-        });
-      }
+      this.saveCurrentState();
     }
     const newTotal = this.computeFilteredTotal();
     const shouldReplayExpenseAnimation = this._replayExpenseAnimation;
@@ -218,6 +204,27 @@ export default class App extends React.Component {
       this.setState((s2) => ({ coinBurstTick: (s2.coinBurstTick || 0) + 1 }));
     }
   }
+
+  saveCurrentState = () => {
+    if (!this._persistence || this.state.persistenceConflict) return;
+    const pending = savePersistedStateAsync(this.state, this._persistence);
+    if (pending === this._pendingSave) return;
+    this._pendingSave = pending;
+    pending.then((saved) => {
+      if (!this._mounted || this._pendingSave !== pending) return;
+      this._pendingSave = null;
+      const message = this._saveSuccessMessage;
+      this._saveSuccessMessage = null;
+      if (saved === SAVE_CONFLICT) this.setState({ persistenceConflict: true, persistenceFailed: false });
+      else if (!saved) {
+        this.setState({ persistenceFailed: true });
+        this.showToast(this.getText().saveFailedToast, 'error');
+      } else {
+        if (this.state.persistenceFailed) this.setState({ persistenceFailed: false });
+        if (message) this.showToast(message);
+      }
+    });
+  };
 
   // ---------- data helpers ----------
 
@@ -231,9 +238,16 @@ export default class App extends React.Component {
       if (persistedState === null) return { failedPersistenceSession: session };
       const rates = persistedState.rates || state.rates;
       const rateInputs = Object.fromEntries(
-        ['USD', 'EUR', 'RUB', 'CNY'].map((code) => [code, (1 / rates[code]).toFixed(2)])
+        ['USD', 'EUR', 'RUB', 'CNY'].map((code) => [code, String(1 / rates[code])])
       );
-      return { ...persistedState, rates, rateInputs, persistenceSession: session, failedPersistenceSession: null };
+      return {
+        ...persistedState,
+        ...(Object.keys(persistedState).length && !persistedState.expenses ? { expenses: [] } : {}),
+        rates,
+        rateInputs,
+        persistenceSession: session,
+        failedPersistenceSession: null
+      };
     });
   }
 
@@ -275,7 +289,8 @@ export default class App extends React.Component {
       this.state.language,
       this.state.searchQuery,
       start,
-      end
+      end,
+      this.state.categoryFilterId
     );
   }
 
@@ -320,6 +335,7 @@ export default class App extends React.Component {
     this.setState((s) => ({
       period: p,
       periodOffset: 0,
+      hoverCatId: null,
       swipeDir: dir === 0 ? 1 : dir > 0 ? 1 : -1,
       lastAction: 'period',
       swipeTick: (s.swipeTick || 0) + 1
@@ -328,6 +344,7 @@ export default class App extends React.Component {
   shiftPeriod = (dir) =>
     this.setState((s) => ({
       periodOffset: s.periodOffset + dir,
+      hoverCatId: null,
       swipeDir: dir,
       lastAction: 'period',
       swipeTick: (s.swipeTick || 0) + 1
@@ -350,10 +367,39 @@ export default class App extends React.Component {
   };
 
   goHome = () =>
-    this.setState((s) => ({ screen: 'home', swipeDir: 0, lastAction: 'toHome', swipeTick: (s.swipeTick || 0) + 1 }));
+    this.setState((s) => ({
+      screen: 'home',
+      hoverCatId: null,
+      swipeDir: 0,
+      lastAction: 'toHome',
+      swipeTick: (s.swipeTick || 0) + 1
+    }));
   goGraph = () =>
-    this.setState((s) => ({ screen: 'graph', swipeDir: 0, lastAction: 'toGraph', swipeTick: (s.swipeTick || 0) + 1 }));
-  goSettings = () => this.setState((s) => ({ screen: s.screen === 'settings' ? 'home' : 'settings' }));
+    this.setState((s) => ({
+      screen: 'graph',
+      categoryFilterId: null,
+      hoverCatId: null,
+      swipeDir: 0,
+      lastAction: 'toGraph',
+      swipeTick: (s.swipeTick || 0) + 1
+    }));
+  openCategoryEntries = (categoryFilterId) =>
+    this.setState((s) => ({
+      screen: 'home',
+      categoryFilterId,
+      hoverCatId: null,
+      swipeDir: 0,
+      lastAction: 'toHome',
+      swipeTick: (s.swipeTick || 0) + 1
+    }));
+  clearCategoryFilter = () => this.setState({ categoryFilterId: null });
+  goSettings = () =>
+    this.setState((s) => ({
+      screen: s.screen === 'settings' ? 'home' : 'settings',
+      searchOpen: false,
+      searchQuery: '',
+      hoverCatId: null
+    }));
   setListGrouping = (mode) =>
     this.setState((s) => ({
       listGrouping: mode,
@@ -375,12 +421,15 @@ export default class App extends React.Component {
       lastAction: 'period',
       swipeTick: (s.swipeTick || 0) + 1
     }));
-  setHoverCat = (id) => this.setState({ hoverCatId: id });
-  clearHoverCat = () => this.setState({ hoverCatId: null });
+  toggleChartCategory = (id) => this.setState((s) => ({ hoverCatId: s.hoverCatId === id ? null : id }));
   toggleSearch = () =>
-    this.setState((s) => ({ searchOpen: !s.searchOpen, searchQuery: s.searchOpen ? '' : s.searchQuery }));
-  closeSearch = () => this.setState({ searchOpen: false, searchQuery: '' });
-  onSearchInput = (e) => this.setState({ searchQuery: e.target.value });
+    this.setState((s) => ({
+      searchOpen: !s.searchOpen,
+      searchQuery: s.searchOpen ? '' : s.searchQuery,
+      hoverCatId: null
+    }));
+  closeSearch = () => this.setState({ searchOpen: false, searchQuery: '', hoverCatId: null });
+  onSearchInput = (e) => this.setState({ searchQuery: e.target.value, hoverCatId: null });
   setLanguage = (lang) => this.setState({ language: lang });
   setCurrency = (cur) => this.setState({ currency: cur });
   setRate = (code, e) => {
@@ -390,8 +439,13 @@ export default class App extends React.Component {
   };
   finishRateEditing = (code) => {
     this.setState((s) => {
-      const parsedRate = Number(String(s.rateInputs?.[code] ?? '').replace(',', '.'));
-      const rsdPerUnit = Number.isFinite(parsedRate) && parsedRate > 0 ? parsedRate : 1 / DEFAULT_RATES[code];
+      const input = s.rateInputs?.[code] ?? '';
+      if (input === String(1 / s.rates[code])) return null;
+      const parsedRate = Number(String(input).replace(',', '.'));
+      const rsdPerUnit =
+        Number.isFinite(parsedRate) && parsedRate > 0 && Number.isFinite(1 / parsedRate)
+          ? parsedRate
+          : 1 / DEFAULT_RATES[code];
       return {
         rates: {
           ...s.rates,
@@ -448,10 +502,7 @@ export default class App extends React.Component {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      this.showToast(this.getText().importTooLarge, 'error');
-      return;
-    }
+    if (file.size > 10 * 1024 * 1024 && !window.confirm(this.getText().importLargeConfirm)) return;
     let text;
     try {
       text = await this.readFileText(file);
@@ -483,7 +534,7 @@ export default class App extends React.Component {
       addRecurring: false,
       addRecurrenceFrequency: 'monthly',
       addRecurrenceEnd: '',
-      addCategoryId: 'food',
+      addCategoryId: this.state.categoryFilterId || 'food',
       addNote: '',
       addingCategory: false,
       categoryPickerOpen: false,
@@ -551,7 +602,7 @@ export default class App extends React.Component {
   cancelNewCategory = () => this.setState({ addingCategory: false });
 
   confirmNewCategory = () => {
-    const name = (this.state.newCatName || '').trim();
+    const name = normalizeCategoryName(this.state.newCatName);
     if (!name) return;
     const nameKey = name.toLowerCase();
     const existing = this.state.categories.find((c) => c.name.toLowerCase() === nameKey);
@@ -577,46 +628,19 @@ export default class App extends React.Component {
     }));
 
   submitAdd = () => {
-    const { addDate: date, addNote, addRecurring, addRecurrenceEnd, addRecurrenceFrequency, editingId } = this.state;
-    const text = UI_TEXT[this.state.language] || UI_TEXT.en;
-    const amt = normalizeAmount(this.state.addAmount, null);
-    if (amt === null || amt <= 0) {
-      this.showToast(text.invalidAmountToast, 'error');
+    const text = this.getText();
+    const submission = validateExpenseSubmission(this.state);
+    if (submission.error) {
+      this.showToast(text[submission.error], 'error');
       return;
     }
-    if (!isValidDateString(date)) {
-      this.showToast(text.invalidDateToast, 'error');
-      return;
-    }
-    if (typeof addNote === 'string' && addNote.trim().length > MAX_NOTE_LENGTH) {
-      this.showToast(text.noteTooLongToast, 'error');
-      return;
-    }
-    const note = normalizeNote(addNote);
-    let dates = [date];
-    if (addRecurring) {
-      if (
-        !isValidRecurrenceFrequency(addRecurrenceFrequency) ||
-        !isValidDateString(addRecurrenceEnd) ||
-        addRecurrenceEnd < date
-      ) {
-        this.showToast(text.invalidRecurrenceToast, 'error');
-        return;
-      }
-      dates = generateRecurringDates(date, addRecurrenceEnd, addRecurrenceFrequency);
-      if (dates === null) {
-        this.showToast(text.recurrenceTooLargeToast, 'error');
-        return;
-      }
-      if (!dates.length) {
-        this.showToast(text.invalidRecurrenceToast, 'error');
-        return;
-      }
-    }
+    const { date, amt, note } = submission;
+    const { editingId } = this.state;
     this.requestExpenseTotalReplay();
     if (editingId) {
       const editId = editingId;
       const categoryId = this.state.addCategoryId;
+      this._saveSuccessMessage = text.savedToast;
       this.setState((s) => ({
         expenses: s.expenses.map((e) => (e.id === editId ? { ...e, amount: amt, date, categoryId, note } : e)),
         showAdd: false,
@@ -626,25 +650,9 @@ export default class App extends React.Component {
         editingId: null
       }));
       playChaChing();
-      this.showToast(UI_TEXT[this.state.language]?.savedToast || 'Saved');
     } else {
-      const tick = Date.now();
-      const recurrence = this.state.addRecurring
-        ? {
-            seriesId: 'r' + tick,
-            frequency: this.state.addRecurrenceFrequency,
-            startDate: date,
-            endDate: this.state.addRecurrenceEnd
-          }
-        : null;
-      const entries = dates.map((expenseDate, index) => ({
-        id: 'e' + tick + (recurrence ? '_' + index : ''),
-        amount: amt,
-        date: expenseDate,
-        categoryId: this.state.addCategoryId,
-        note,
-        ...(recurrence ? { recurrence } : {})
-      }));
+      const entries = buildExpenseEntries(this.state, submission);
+      this._saveSuccessMessage = this.convertAndFormat(amt, this.state.currency) + ' ' + text.addedToast;
       this.setState((s) => ({
         expenses: [...entries, ...s.expenses],
         showAdd: false,
@@ -654,9 +662,6 @@ export default class App extends React.Component {
         lastAddedId: entries[0].id
       }));
       playChaChing();
-      this.showToast(
-        this.convertAndFormat(amt, this.state.currency) + ' ' + (UI_TEXT[this.state.language]?.addedToast || 'added')
-      );
     }
   };
 
@@ -665,33 +670,6 @@ export default class App extends React.Component {
   confirmDeleteModal = () => {
     this.requestExpenseTotalReplay();
     this.setState((s) => ({ expenses: s.expenses.filter((e) => e.id !== s.deleteModalId), deleteModalId: null }));
-  };
-
-  // ---------- swipe-to-delete on rows ----------
-
-  rowSwipeStart = (id, e) => {
-    const t = e.touches ? e.touches[0] : e;
-    this._rowSwipeX = t.clientX;
-    this._rowSwipeId = id;
-    this.setState({ swipingRowId: id, swipeRowOffset: 0 });
-  };
-  rowSwipeMove = (id, e) => {
-    if (this._rowSwipeId !== id || this._rowSwipeX == null) return;
-    const t = e.touches ? e.touches[0] : e;
-    const dx = t.clientX - this._rowSwipeX;
-    if (dx < 0) this.setState({ swipeRowOffset: Math.max(dx, -90) });
-  };
-  rowSwipeEnd = (id) => {
-    if (this._rowSwipeId !== id) return;
-    const offset = this.state.swipeRowOffset;
-    this._rowSwipeX = null;
-    this._rowSwipeId = null;
-    if (offset < -60) {
-      this.setState({ swipingRowId: null, swipeRowOffset: 0 });
-      this.requestDelete(id);
-    } else {
-      this.setState({ swipingRowId: null, swipeRowOffset: 0 });
-    }
   };
 
   openDeleteAll = () => this.setState({ deleteAllOpen: true, deleteAllText: '' });
@@ -703,6 +681,8 @@ export default class App extends React.Component {
     this.setState({
       expenses: [],
       categories: buildSeedCategories(),
+      categoryFilterId: null,
+      hoverCatId: null,
       deleteAllOpen: false,
       deleteAllText: '',
       screen: 'settings'
@@ -711,8 +691,8 @@ export default class App extends React.Component {
 
   // ---------- derived view data ----------
 
-  getViewData() {
-    return this._selectViewData(this);
+  getViewData(screenOnly = false) {
+    return this._selectViewData(this, screenOnly);
   }
 
   render() {
@@ -743,10 +723,10 @@ export default class App extends React.Component {
       );
     }
 
-    const v = this.getViewData();
+    const v = this.getViewData(true);
     const t = v.t;
     const categoryQuery = (s.categoryPickerQuery || '').trim().toLowerCase();
-    const categoriesForPicker = v.categoriesForPicker
+    const categoriesForPicker = (v.categoriesForPicker || [])
       .filter((cat) => fuzzyMatch(categoryQuery, cat.name.toLowerCase()))
       .map((cat) => ({
         ...cat,
@@ -755,21 +735,20 @@ export default class App extends React.Component {
           this.setState({ categoryPickerQuery: '' });
         }
       }));
-    const noteSuggestions = (() => {
-      if (!s.noteSuggestionsOpen || !s.addNote.trim()) return [];
-      const seen = new Set();
-      return s.expenses
-        .map((expense, index) => ({ expense, index, note: (expense.note || '').trim() }))
-        .filter(({ note }) => note && fuzzyMatch(s.addNote.trim().toLowerCase(), note.toLowerCase()))
-        .sort((a, b) => b.expense.date.localeCompare(a.expense.date) || a.index - b.index)
-        .filter(({ note }) => {
-          const key = note.toLowerCase();
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        })
-        .map(({ note }) => note);
-    })();
+    const noteSuggestions =
+      s.showAdd && s.noteSuggestionsOpen ? this._selectNoteSuggestions(s.expenses, s.addNote) : [];
+    const recurrenceSubmission = s.showAdd && s.addRecurring ? validateExpenseSubmission(s) : null;
+    const recurrencePreview =
+      recurrenceSubmission && !recurrenceSubmission.error
+        ? t.recurrencePreview
+            .replace('{count}', recurrenceSubmission.dates.length)
+            .replace(
+              '{total}',
+              this.convertAndFormat(recurrenceSubmission.amt * recurrenceSubmission.dates.length, 'RSD')
+            )
+        : recurrenceSubmission?.error === 'recurrenceTooLargeToast'
+          ? t.recurrenceTooLargeToast
+          : '';
     const isSettings = s.screen === 'settings';
     const isHome = s.screen === 'home';
     const isGraph = s.screen === 'graph';
@@ -784,6 +763,34 @@ export default class App extends React.Component {
             {/* ===== FIXED HEADER ===== */}
             <AppHeader app={this} s={s} v={v} t={t} searchButtonRef={this.searchButtonRef} />
             {s.persistenceConflict && <p role="alert">{t.saveConflictWarning}</p>}
+            {s.persistenceFailed && (
+              <div className="cb-save-warning" role="alert">
+                <p>{t.saveFailedToast}</p>
+                <button type="button" className="cb-btn-outline" onClick={this.saveCurrentState}>
+                  {t.retrySave}
+                </button>
+                <button type="button" className="cb-btn-outline" onClick={this.exportJson}>
+                  {t.exportJson}
+                </button>
+              </div>
+            )}
+
+            {s.searchOpen && !isSettings && <SearchPopup app={this} s={s} v={v} t={t} />}
+            {s.categoryFilterId && isHome && (
+              <div className="cb-category-filter">
+                <span>
+                  {t.category}: {this.catLabel(v.catById[s.categoryFilterId] || { id: 'other', name: 'Other' })}
+                </span>
+                <button
+                  type="button"
+                  className="cb-round-btn hover-delete"
+                  aria-label={t.clearCategoryFilter}
+                  onClick={this.clearCategoryFilter}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
 
             {/* ===== SCROLLABLE CONTENT ===== */}
             <div className={`cb-content ${isGraph ? 'cb-content-graph' : ''}`}>
@@ -811,7 +818,15 @@ export default class App extends React.Component {
                   onOpenDeleteAll={this.openDeleteAll}
                 />
               )}
-              {isHome && <LedgerScreen swipeTick={s.swipeTick} anim={v.contentAnim} v={v} t={t} />}
+              {isHome && (
+                <LedgerScreen
+                  swipeTick={s.swipeTick}
+                  anim={v.contentAnim}
+                  groupingOptions={v.groupingOptions}
+                  groupedList={v.groupedList}
+                  t={t}
+                />
+              )}
               {isGraph && (
                 <>
                   <ChartPeriodControls app={this} t={t} hidden={s.searchOpen || v.isSearching} />
@@ -830,8 +845,6 @@ export default class App extends React.Component {
             </div>
           )}
 
-          {s.searchOpen && <SearchPopup app={this} s={s} v={v} t={t} inert={ledgerModalOpen} />}
-
           {s.showAdd && (
             <AddSheet
               t={t}
@@ -844,6 +857,7 @@ export default class App extends React.Component {
               recurring={s.addRecurring}
               recurrenceFrequency={s.addRecurrenceFrequency}
               recurrenceEnd={s.addRecurrenceEnd}
+              recurrencePreview={recurrencePreview}
               recurrenceInvalid={s.addRecurring && (!s.addRecurrenceEnd || s.addRecurrenceEnd < s.addDate)}
               onToggleRecurring={this.toggleRecurring}
               onRecurrenceFrequencyChange={this.setRecurrenceFrequency}

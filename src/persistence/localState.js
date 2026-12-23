@@ -1,4 +1,11 @@
-import { normalizeAmount, isHexColor, normalizeIdString, normalizeNote, isValidDateString } from '../utils/validate.js';
+import {
+  normalizeAmount,
+  normalizeCategoryName,
+  isHexColor,
+  normalizeIdString,
+  normalizeNote,
+  isValidDateString
+} from '../utils/validate.js';
 import { hashCatColor } from '../utils/coin.js';
 import { normalizeRecurrence } from '../utils/recurrence.js';
 
@@ -39,7 +46,7 @@ function normalizeCategoryRecords(raw) {
   raw.forEach((c) => {
     if (!c || typeof c !== 'object') return;
     const id = normalizeIdString(c.id);
-    const name = typeof c.name === 'string' ? c.name.trim().slice(0, 100) : '';
+    const name = normalizeCategoryName(c.name);
     if (!id || !name || seenIds.has(id)) return;
     seenIds.add(id);
     // The old picker used hex; recompute auto-colors and corrupt colors from the name.
@@ -314,20 +321,22 @@ async function saveSnapshot(state, session) {
   }
 }
 
+export const PERSISTED_STATE_KEYS = [
+  'expenses',
+  'categories',
+  'language',
+  'currency',
+  'rates',
+  'numberFormat',
+  'listGrouping',
+  'period',
+  'dateSortDir',
+  'categorySortDir',
+  'ungroupedSortDir'
+];
+
 export function pickPersistedState(state) {
-  return {
-    expenses: state.expenses,
-    categories: state.categories,
-    language: state.language,
-    currency: state.currency,
-    rates: state.rates,
-    numberFormat: state.numberFormat,
-    listGrouping: state.listGrouping,
-    period: state.period,
-    dateSortDir: state.dateSortDir,
-    categorySortDir: state.categorySortDir,
-    ungroupedSortDir: state.ungroupedSortDir
-  };
+  return Object.fromEntries(PERSISTED_STATE_KEYS.map((key) => [key, state[key]]));
 }
 
 export function savePersistedStateAsync(state, session) {

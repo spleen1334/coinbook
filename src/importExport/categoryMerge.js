@@ -1,7 +1,6 @@
-import { ImportError, normalizeColor } from '../utils/validate.js';
+import { ImportError, normalizeCategoryName, normalizeColor } from '../utils/validate.js';
 import { hashCatColor } from '../utils/coin.js';
 
-const MAX_NAME_LENGTH = 100;
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
 function safeSourceId(rawId) {
@@ -14,8 +13,10 @@ export function mergeImportedCategories(currentCategories, importedCategories) {
   const catByName = new Map();
   const catById = new Map();
   const usedIds = new Set();
+  const categoryIndexes = new Map();
 
-  categories.forEach((c) => {
+  categories.forEach((c, index) => {
+    categoryIndexes.set(c.id, index);
     catByName.set(c.name.toLowerCase(), c.id);
     catById.set(c.id, c.id);
     usedIds.add(c.id);
@@ -30,20 +31,26 @@ export function mergeImportedCategories(currentCategories, importedCategories) {
       if (seenSourceIds.has(sourceId)) throw new ImportError('importDuplicateCategoryId', i + 1);
       seenSourceIds.add(sourceId);
     }
-    const name = (typeof c.name === 'string' ? c.name : '').trim().slice(0, MAX_NAME_LENGTH);
+    const name = normalizeCategoryName(c.name);
     if (!name) return;
 
     const nameKey = name.toLowerCase();
     if (catByName.has(nameKey)) {
-      if (sourceId) catById.set(sourceId, catByName.get(nameKey));
+      const id = catByName.get(nameKey);
+      if (sourceId) catById.set(sourceId, id);
+      const index = categoryIndexes.get(id);
+      if (c.favorite === true && !categories[index].favorite)
+        categories[index] = { ...categories[index], favorite: true };
       return;
     }
 
-    const id = sourceId && !usedIds.has(sourceId) ? sourceId : 'custom_' + importTick + '_' + i;
+    let id = sourceId && !usedIds.has(sourceId) ? sourceId : 'custom_' + importTick + '_' + i;
+    while (usedIds.has(id)) id += '_';
     usedIds.add(id);
     catByName.set(nameKey, id);
     if (sourceId) catById.set(sourceId, id);
     catById.set(id, id);
+    categoryIndexes.set(id, categories.length);
     categories.push({
       id,
       name,

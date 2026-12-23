@@ -1,7 +1,10 @@
+import { roundAmount } from './money.js';
+
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 const HSL_COLOR_RE = /^hsla?\(\s*\d{1,3}\s*,\s*\d{1,3}%\s*,\s*\d{1,3}%\s*(,\s*(0|1|0?\.\d+)\s*)?\)$/;
 export const MAX_NOTE_LENGTH = 300;
+export const MAX_CATEGORY_NAME_LENGTH = 100;
 const MAX_AMOUNT = 1e12;
 
 export function isValidDateString(value) {
@@ -12,9 +15,14 @@ export function isValidDateString(value) {
 }
 
 export function normalizeAmount(value, fallback = 0) {
-  const num = typeof value === 'number' ? value : parseFloat(value);
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())
+        ? Number(value)
+        : NaN;
   if (!Number.isFinite(num) || num <= 0 || num > MAX_AMOUNT) return fallback;
-  return Math.round(num * 100) / 100;
+  return roundAmount(num) || fallback;
 }
 
 export class ImportError extends Error {
@@ -31,6 +39,10 @@ export function validateImportedExpense(amount, date, row) {
   if (!rounded) throw new ImportError('importInvalidAmount', row);
   if (!isValidDateString(date)) throw new ImportError('importInvalidDate', row);
   return { amount: rounded, date };
+}
+
+export function normalizeCategoryName(value) {
+  return typeof value === 'string' ? value.trim().slice(0, MAX_CATEGORY_NAME_LENGTH) : '';
 }
 
 export function normalizeNote(value) {

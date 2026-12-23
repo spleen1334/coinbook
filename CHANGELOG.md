@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## [1.3.6] - 2026-12-23
+
+### Fixed
+
+- Keep unsaved changes visible with retry and export controls, and show entry success feedback after persistence succeeds.
+- Keep demo expenses out of partial stored snapshots, preserve favorite categories during JSON import, and normalize category names consistently.
+- Accumulate monetary totals in minor units, round decimal amounts consistently, preserve custom exchange-rate precision, and allow confirmed imports above 10 MiB.
+- Allow direct selection and editing of search results.
+
+### Changed
+
+- Separate expense submission, sheet viewport logic, screen view builders, persisted field definitions, and styles while preserving existing data formats.
+- Isolate ledger row swipes, cache visible screen models, and index and limit memo suggestions.
+- Bundle and precache the existing fonts for offline use.
+- Support tap-to-select chart categories and open their filtered ledger entries, localize search labels, and preview recurring entry totals and counts.
+- Add repeatable browser smoke checks for phone layouts, offline rendering, backup restore, and save failure recovery.
+- Apply compatible development dependency security fixes for Vite, cross-spawn, semver, and Terser.
+
 ## [1.3.5] - 2026-12-10
 
 ### Fixed

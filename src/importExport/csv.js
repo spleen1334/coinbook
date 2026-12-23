@@ -1,6 +1,6 @@
 import { csvEscape, CsvSyntaxError, parseCsv } from '../utils/csv.js';
 import { mergeImportedCategories } from './categoryMerge.js';
-import { ImportError, normalizeNote, validateImportedExpense } from '../utils/validate.js';
+import { ImportError, normalizeCategoryName, normalizeNote, validateImportedExpense } from '../utils/validate.js';
 
 export function buildCsvExport(categories, expenses) {
   const catById = new Map();
@@ -33,7 +33,7 @@ export function parseCsvImport(text, currentCategories) {
   const catNames = new Set(
     rows
       .slice(1)
-      .map((r) => (r[cIdx] || '').trim())
+      .map((r) => normalizeCategoryName(r[cIdx]))
       .filter(Boolean)
   );
   const { categories, catByName } = mergeImportedCategories(
@@ -46,7 +46,7 @@ export function parseCsvImport(text, currentCategories) {
     return {
       id: 'imp' + importTick + '_' + i,
       ...validateImportedExpense(r[aIdx], r[dIdx], i + 2),
-      categoryId: catByName.get(r[cIdx].trim().toLowerCase()) || 'other',
+      categoryId: catByName.get(normalizeCategoryName(r[cIdx]).toLowerCase()) || 'other',
       note: normalizeNote(r[nIdx])
     };
   });

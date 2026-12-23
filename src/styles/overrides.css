@@ -1,0 +1,52 @@
+@media (prefers-reduced-motion: reduce) {
+  .cb-splash-ring,
+  .cb-splash-icon,
+  .cb-splash-coin,
+  .cb-coin-cluster,
+  .cb-coin-scatter,
+  .cb-coin,
+  .cb-fab-icon,
+  .cb-toast,
+  .cb-scrim,
+  .cb-search-popup,
+  .cb-modal,
+  .cb-settings-anim,
+  .cb-coin-select-face,
+  .cb-category-grid,
+  .cb-new-cat-panel,
+  .cb-sheet,
+  .cb-ledger-entries,
+  .cb-row,
+  .cb-chart-screen,
+  .cb-chart-donut-wrap svg,
+  .cb-chart-donut-wrap circle {
+    animation: none !important;
+  }
+  .hover-lift,
+  .hover-gear,
+  .hover-nav,
+  .hover-fab,
+  .hover-stamp,
+  .press-96,
+  .cb-ledger-period-arrow,
+  .cb-nav-icon-wrap,
+  .cb-recurrence-toggle,
+  .cb-recurrence-toggle-icon {
+    transition: none;
+  }
+}
+
+.cb-save-warning {
+  padding: 8px 12px;
+  background: #f4ecd8;
+  border-bottom: 1px solid #b5432e;
+  color: #7a2a1c;
+  font-size: 12px;
+}
+.cb-save-warning p {
+  margin: 0 0 6px;
+}
+.cb-save-warning button {
+  margin-right: 6px;
+  min-height: 36px;
+}
