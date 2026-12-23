@@ -84,6 +84,7 @@ export default class App extends React.Component {
       searchQuery: '',
       showAdd: false,
       deleteModalId: null,
+      deletedEntry: null,
       lastAddedId: null,
       editingId: null,
       addAmount: '',
@@ -154,6 +155,7 @@ export default class App extends React.Component {
     if (this._splashFadeTimer) clearTimeout(this._splashFadeTimer);
     if (this._splashTimer) clearTimeout(this._splashTimer);
     if (this._toastTimer) clearTimeout(this._toastTimer);
+    clearTimeout(this._undoTimer);
     this._totalAnimator.cancel();
     if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
     if (this._beforeInstallPromptHandler) {
@@ -669,7 +671,30 @@ export default class App extends React.Component {
   cancelDeleteModal = () => this.setState({ deleteModalId: null });
   confirmDeleteModal = () => {
     this.requestExpenseTotalReplay();
-    this.setState((s) => ({ expenses: s.expenses.filter((e) => e.id !== s.deleteModalId), deleteModalId: null }));
+    clearTimeout(this._undoTimer);
+    this.setState((s) => {
+      const index = s.expenses.findIndex((e) => e.id === s.deleteModalId);
+      if (index < 0) return { deleteModalId: null };
+      return {
+        expenses: s.expenses.filter((e) => e.id !== s.deleteModalId),
+        deletedEntry: { entry: s.expenses[index], index },
+        deleteModalId: null
+      };
+    });
+    this._undoTimer = setTimeout(() => this.setState({ deletedEntry: null }), 10000);
+  };
+
+  undoDelete = () => {
+    clearTimeout(this._undoTimer);
+    this.requestExpenseTotalReplay();
+    this.setState((s) => {
+      if (!s.deletedEntry) return null;
+      const { entry, index } = s.deletedEntry;
+      if (s.expenses.some((e) => e.id === entry.id)) return { deletedEntry: null };
+      const expenses = [...s.expenses];
+      expenses.splice(index, 0, entry);
+      return { expenses, deletedEntry: null };
+    });
   };
 
   openDeleteAll = () => this.setState({ deleteAllOpen: true, deleteAllText: '' });
@@ -680,6 +705,7 @@ export default class App extends React.Component {
     this.requestExpenseTotalReplay();
     this.setState({
       expenses: [],
+      deletedEntry: null,
       categories: buildSeedCategories(),
       categoryFilterId: null,
       hoverCatId: null,
@@ -835,6 +861,14 @@ export default class App extends React.Component {
               )}
             </div>
 
+            {s.deletedEntry && (
+              <div className="cb-undo-banner">
+                <span role="status">{t.entryDeleted}</span>
+                <button type="button" onClick={this.undoDelete}>
+                  {t.undoDelete}
+                </button>
+              </div>
+            )}
             {/* ===== FIXED FOOTER ===== */}
             <AppFooter app={this} s={s} t={t} addButtonRef={this.addButtonRef} />
           </div>

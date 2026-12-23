@@ -541,3 +541,31 @@ it('preserves a custom rate when its input is blurred without editing', async ()
   expect(app.state.rateInputs.EUR).toBe(String(1 / rates.EUR));
   vi.restoreAllMocks();
 });
+
+describe('Undo deletion', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('restores only the deleted record at its original position, preserving intervening edits', () => {
+    vi.useFakeTimers();
+    const first = { id: 'first', amount: 1 };
+    const deleted = { id: 'deleted', amount: 2, recurrence: { seriesId: 'series' } };
+    const last = { id: 'last', amount: 3 };
+    const app = submissionApp({ expenses: [first, deleted, last], deleteModalId: deleted.id });
+    app.confirmDeleteModal();
+    expect(app.state.expenses).toEqual([first, last]);
+    app.state.expenses = [{ ...first, amount: 5 }, last];
+    app.undoDelete();
+    expect(app.state.expenses).toEqual([{ ...first, amount: 5 }, deleted, last]);
+    expect(app.state.deletedEntry).toBeNull();
+  });
+
+  it('expires the undo action after ten seconds', () => {
+    vi.useFakeTimers();
+    const app = submissionApp({ expenses: [{ id: 'deleted', amount: 2 }], deleteModalId: 'deleted' });
+    app.confirmDeleteModal();
+    vi.advanceTimersByTime(10000);
+    app.undoDelete();
+    expect(app.state.expenses).toEqual([]);
+    expect(app.state.deletedEntry).toBeNull();
+  });
+});

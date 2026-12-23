@@ -85,6 +85,14 @@ async function checkPhone(url, viewport) {
     await page.getByRole('button', { name: 'No', exact: true }).tap();
     await cdp.detach();
 
+    await swipeRow.getByRole('button', { name: 'Delete entry' }).click();
+    await page.getByRole('button', { name: 'Yes', exact: true }).tap();
+    await page.locator('.cb-undo-banner').waitFor();
+    assert.equal(await swipeRow.count(), 0);
+    await page.getByRole('button', { name: 'Undo', exact: true }).tap();
+    await swipeRow.waitFor();
+    assert.equal(await page.locator('.cb-undo-banner').count(), 0);
+
     await page.getByRole('button', { name: 'Add expense' }).tap();
     await page.locator('#cb-expense-amount').fill('10');
     await page.getByRole('button', { name: 'RECURRING PAYMENT' }).tap();

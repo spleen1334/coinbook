@@ -123,3 +123,26 @@
   color: #6b5636;
   font-size: 12px;
 }
+
+.cb-undo-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 16px;
+  background: #2c2416;
+  color: #f4ecd8;
+  font-size: 13px;
+}
+.cb-undo-banner button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: #f7dfa0;
+  font: inherit;
+  font-weight: bold;
+  text-decoration: underline;
+  cursor: pointer;
+}

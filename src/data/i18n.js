@@ -232,6 +232,8 @@ export const UI_TEXT = {
     eraseEverything: 'ERASE EVERYTHING',
     addedToast: 'added',
     savedToast: 'Entry saved',
+    entryDeleted: 'Entry deleted',
+    undoDelete: 'Undo',
     retrySave: 'Retry save',
     saveFailedToast: 'Changes are not saved. Export your data before closing the app.',
     loadFailedMessage: 'Could not read your saved data. Nothing has been changed. Try again to open your ledger.',
@@ -346,6 +348,8 @@ export const UI_TEXT = {
     eraseEverything: 'ОБРИШИ СВЕ',
     addedToast: 'додато',
     savedToast: 'Унос сачуван',
+    entryDeleted: 'Унос обрисан',
+    undoDelete: 'Поништи',
     retrySave: 'Покушај поново',
     saveFailedToast: 'Промене нису сачуване. Извезите податке пре затварања апликације.',
     loadFailedMessage:
@@ -463,6 +467,8 @@ export const UI_TEXT = {
     eraseEverything: 'УДАЛИТЬ ВСЁ',
     addedToast: 'добавлено',
     savedToast: 'Запись сохранена',
+    entryDeleted: 'Запись удалена',
+    undoDelete: 'Отменить',
     retrySave: 'Повторить сохранение',
     saveFailedToast: 'Изменения не сохранены. Экспортируйте данные перед закрытием приложения.',
     loadFailedMessage:
